@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: gladesk-gym
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gladesk-db
+          property: connectionString
+
+databases:
+  - name: gladesk-db
+    plan: free
+    databaseName: gladesk
+    user: gladesk

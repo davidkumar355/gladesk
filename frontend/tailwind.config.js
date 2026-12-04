@@ -1,0 +1,47 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        primary: '#39FF14',
+        'on-primary': '#09090B',
+        'primary-muted': '#1A3314',
+        surface: '#09090B',
+        'on-surface': '#FFFFFF',
+        'surface-card': '#141417',
+        'on-surface-card': '#FFFFFF',
+        'surface-input': '#18181B',
+        'on-surface-input': '#FFFFFF',
+        'surface-nav': '#0D0D10',
+        'on-surface-nav': '#FFFFFF',
+        border: '#242429',
+        muted: '#A1A1AA',
+        warning: '#F59E0B',
+        'on-warning': '#09090B',
+        'warning-surface': '#291D08',
+        error: '#EF4444',
+        'on-error': '#09090B',
+        'error-surface': '#2A1215',
+        'on-error-surface': '#FCA5A5',
+      },
+      borderRadius: {
+        sm: '6px',
+        DEFAULT: '12px',
+        md: '12px',
+        input: '14px',
+        lg: '16px',
+        full: '9999px',
+      },
+      fontFamily: {
+        display: ['"Space Grotesk"', 'sans-serif'],
+        headline: ['"Space Grotesk"', 'sans-serif'],
+        title: ['"Space Grotesk"', 'sans-serif'],
+        body: ['"Instrument Sans"', 'sans-serif'],
+        label: ['"Space Grotesk"', 'sans-serif'],
+      },
+    },
+  },
+  plugins: [],
+};
