@@ -26,21 +26,21 @@ def utcnow() -> datetime:
 
 DEFAULT_WHATSAPP_TEMPLATES: dict[str, str] = {
     "T_MINUS_5": (
-        "Hi {name}, this is {gym_name}. Your membership expires on {expiry_date} "
+        "Hi {name}, this is from Gladiator. Your membership expires on {expiry_date} "
         "({days_left} days from now). Please renew to keep your access "
         "uninterrupted. Thank you!"
     ),
     "T_MINUS_2": (
-        "Hi {name}, a quick reminder from {gym_name}: your membership expires "
+        "Hi {name}, a quick reminder from Gladiator: your membership expires "
         "in 2 days on {expiry_date}. Please complete your renewal at the front "
-        "desk or by UPI. See you at the gym!"
+        "desk. See you at the gym!"
     ),
     "EXPIRY_DAY": (
-        "Hi {name}, your {gym_name} membership expires today ({expiry_date}). "
+        "Hi {name}, your Gladiator membership expires today ({expiry_date}). "
         "Renew today to avoid any interruption at the gate."
     ),
     "OVERDUE_3": (
-        "Hi {name}, your {gym_name} membership expired on {expiry_date}. "
+        "Hi {name}, your Gladiator membership expired on {expiry_date}. "
         "We'd love to have you back, so please renew whenever you're ready."
     ),
 }
@@ -64,6 +64,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="STAFF")  # OWNER | STAFF
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class Member(Base):
@@ -127,9 +129,21 @@ class Membership(Base):
     amount_due: Mapped[int] = mapped_column(Integer, nullable=False)
     status_override: Mapped[str | None] = mapped_column(String(20), nullable=True)  # FROZEN | None
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)  # NEW_JOIN | RENEWAL
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_voided: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     member: Mapped["Member"] = relationship(back_populates="memberships")
     plan: Mapped["Plan | None"] = relationship()
+    creator: Mapped["User"] = relationship(foreign_keys=[created_by])
+    editor: Mapped["User | None"] = relationship(foreign_keys=[edited_by])
+    voider: Mapped["User | None"] = relationship(foreign_keys=[voided_by])
 
 
 class Payment(Base):
@@ -145,6 +159,7 @@ class Payment(Base):
     paid_on: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
     received_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_voided: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
 
     member: Mapped["Member"] = relationship(back_populates="payments")
     membership: Mapped["Membership"] = relationship()
@@ -156,7 +171,12 @@ class ReminderLog(Base):
 
     __tablename__ = "reminders_log"
     __table_args__ = (
-        UniqueConstraint("membership_id", "reminder_type", name="uq_reminders_membership_type"),
+        UniqueConstraint(
+            "membership_id",
+            "reminder_type",
+            "target_end_date",
+            name="uq_reminders_membership_type_end_date",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -165,6 +185,7 @@ class ReminderLog(Base):
     reminder_type: Mapped[str] = mapped_column(
         String(20), nullable=False
     )  # T_MINUS_5 | T_MINUS_2 | EXPIRY_DAY | OVERDUE_3
+    target_end_date: Mapped[date] = mapped_column(Date, nullable=False)
     channel: Mapped[str] = mapped_column(String(20), nullable=False)  # WHATSAPP_LINK | WHATSAPP_API
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="PENDING", index=True

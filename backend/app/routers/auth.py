@@ -1,15 +1,15 @@
-"""Authentication endpoints with rate-limited login."""
+"""Authentication endpoints with case-insensitive username lookup and rate limiting."""
 
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import record_audit
 from app.auth import (
     create_access_token,
     get_client_ip,
-    get_current_user,
+    get_current_user_allow_password_change,
     login_rate_limiter,
     verify_password,
 )
@@ -27,12 +27,12 @@ def login(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Authenticate a user and return a signed JWT access token."""
-    username = payload.username.strip()
+    username = payload.username.strip().lower()
     client_ip = get_client_ip(request)
-    rate_key = f"{client_ip}:{username.lower()}"
+    rate_key = f"{client_ip}:{username}"
     login_rate_limiter.check_and_record(rate_key)
 
-    user = db.scalar(select(User).where(User.username == username))
+    user = db.scalar(select(User).where(func.lower(User.username) == username))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -48,6 +48,6 @@ def login(
 
 
 @router.get("/me", response_model=UserOut)
-def get_me(current_user: Annotated[User, Depends(get_current_user)]):
-    """Return the currently authenticated user profile."""
+def get_me(current_user: Annotated[User, Depends(get_current_user_allow_password_change)]):
+    """Return the currently authenticated user profile (including must_change_password)."""
     return current_user

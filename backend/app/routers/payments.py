@@ -21,7 +21,12 @@ def list_payments(
     limit: int = Query(default=100, ge=1, le=500),
 ):
     """List recent payments, optionally filtered by member_id."""
-    stmt = select(Payment).order_by(Payment.paid_on.desc(), Payment.id.desc()).limit(limit)
+    stmt = (
+        select(Payment)
+        .where(Payment.is_voided.is_(False))
+        .order_by(Payment.paid_on.desc(), Payment.id.desc())
+        .limit(limit)
+    )
     if member_id is not None:
         stmt = stmt.where(Payment.member_id == member_id)
     payments = db.scalars(stmt).all()
@@ -44,6 +49,7 @@ def list_payments(
             received_by=p.received_by,
             received_by_name=user_names.get(p.received_by),
             note=p.note,
+            is_voided=p.is_voided,
         )
         for p in payments
     ]

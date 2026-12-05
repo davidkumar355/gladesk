@@ -34,6 +34,7 @@ export function AppShell({
   const navItems = [
     { to: '/', label: 'Home', icon: 'home', match: (p: string) => p === '/' },
     { to: '/members', label: 'Members', icon: 'group', match: (p: string) => p.startsWith('/members') },
+    { to: '/history', label: 'History', icon: 'history', match: (p: string) => p.startsWith('/history') },
     {
       to: '/reminders',
       label: 'Reminders',
@@ -50,7 +51,7 @@ export function AppShell({
     <div className="min-h-screen w-full max-w-[440px] md:max-w-5xl mx-auto bg-surface flex flex-col relative pb-24 md:pb-10">
       {/* Top Header */}
       <header className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-border/60">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-5">
           <Link to="/" className="inline-flex items-baseline" aria-label="GlaDesk Home">
             <span className="font-headline text-[24px] font-bold text-on-surface tracking-tight">Glad</span>
             <span className="font-headline text-[24px] font-bold text-primary tracking-tight">esk</span>
@@ -96,10 +97,20 @@ export function AppShell({
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-card border border-border text-muted font-label text-[11px] font-bold uppercase tracking-wider">
-            {user.role}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <Link
+            to="/account"
+            title="My Account"
+            className={`inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded border font-label text-[11px] font-bold tracking-wider transition-colors ${
+              location.pathname.startsWith('/account')
+                ? 'bg-primary-muted border-primary text-primary'
+                : 'bg-surface-card border-border text-muted hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">account_circle</span>
+            <span className="max-w-[96px] truncate">@{user.username}</span>
+            <span className="hidden sm:inline text-[10px] uppercase opacity-75">· {user.role}</span>
+          </Link>
 
           <Link
             to="/import"
@@ -157,7 +168,7 @@ export function AppShell({
         aria-label="Primary navigation"
         className="md:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] bg-surface-nav border-t border-border z-20"
       >
-        <ul className="grid grid-cols-4 min-h-[68px]">
+        <ul className="grid grid-cols-5 min-h-[68px]">
           {navItems.map((item) => {
             const active = item.match(location.pathname);
             return (
@@ -182,7 +193,7 @@ export function AppShell({
                       </span>
                     )}
                   </span>
-                  <span className="font-label text-[11px] font-bold">{item.label}</span>
+                  <span className="font-label text-[10px] font-bold">{item.label}</span>
                 </Link>
               </li>
             );

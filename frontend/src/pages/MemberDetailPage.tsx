@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import { RenewSheet, type RenewTarget } from '../components/RenewSheet';
 import { StatusBadge } from '../components/StatusBadge';
@@ -323,6 +323,65 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
               </button>
             </form>
           )}
+        </section>
+
+        {/* Membership History */}
+        <section className="flex flex-col gap-2.5">
+          <h2 className="font-headline text-[17px] font-bold text-on-surface">
+            History ({member.history.length})
+          </h2>
+          <div className="bg-surface-card border border-border rounded-lg divide-y divide-border">
+            {member.history.length === 0 ? (
+              <div className="p-4 text-[13px] text-muted">No membership history entries visible.</div>
+            ) : (
+              member.history.map((h) => (
+                <Link
+                  key={h.id}
+                  to={`/history/${h.id}`}
+                  className="p-3.5 flex items-start justify-between gap-2 hover:bg-surface-input/60 transition-colors block"
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {h.is_voided ? (
+                        <span className="px-2 py-0.5 rounded-full bg-surface-input border border-border text-muted font-label text-[10px] font-bold uppercase">
+                          VOIDED
+                        </span>
+                      ) : h.event_type === 'NEW_JOIN' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-400/40 text-blue-300 font-label text-[10px] font-bold uppercase">
+                          NEW MEMBER
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-primary-muted border border-primary/30 text-primary font-label text-[10px] font-bold uppercase">
+                          RENEWAL
+                        </span>
+                      )}
+                      <span className="font-title text-[14px] font-bold text-on-surface">
+                        {h.plan_name}
+                      </span>
+                      {h.edited_at && (
+                        <span className="px-2 py-0.5 rounded-full bg-warning-surface border border-warning/30 text-warning font-label text-[10px] font-bold uppercase">
+                          Edited
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[12px] text-muted tabular-nums">
+                      {formatDateIST(h.start_date)} → {formatDateIST(h.end_date)} · {formatDateTimeIST(h.created_at)}
+                    </p>
+                    <p className="text-[12px] text-muted">
+                      Processed by: <span className="text-on-surface">{h.created_by_name}</span>
+                      {!h.created_by_is_active && <span className="text-warning"> (inactive)</span>}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`font-title text-[15px] font-bold tabular-nums ${h.is_voided ? 'line-through text-muted' : 'text-primary'}`}>
+                      {formatINR(h.amount_paid)}
+                    </p>
+                    <p className="text-[11px] font-label text-muted uppercase">{h.method}</p>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
         </section>
 
         {/* Payment History */}

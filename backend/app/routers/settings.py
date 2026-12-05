@@ -3,11 +3,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import record_audit
-from app.auth import hash_password, require_owner
+from app.auth import (
+    hash_password,
+    require_owner,
+    validate_and_normalize_username,
+    validate_password_policy,
+)
 from app.config import get_config, get_missing_whatsapp_env_vars
 from app.database import get_db
 from app.models import User
@@ -15,6 +20,7 @@ from app.schemas import (
     SettingsOut,
     SettingsUpdate,
     StaffCreateRequest,
+    StaffResetPasswordRequest,
     StaffUpdateRequest,
     TestMessageRequest,
     UserOut,
@@ -163,8 +169,13 @@ def create_user(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Create a staff or owner account (OWNER only)."""
-    username = payload.username.strip().lower()
-    if db.scalar(select(User).where(User.username == username)) is not None:
+    try:
+        username = validate_and_normalize_username(payload.username)
+        validate_password_policy(payload.password, username)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if db.scalar(select(User).where(func.lower(User.username) == username)) is not None:
         raise HTTPException(status_code=409, detail=f"Username '{username}' already exists.")
 
     user = User(
@@ -173,6 +184,8 @@ def create_user(
         password_hash=hash_password(payload.password),
         role=payload.role,
         is_active=True,
+        token_version=0,
+        must_change_password=False,
     )
     db.add(user)
     db.flush()
@@ -196,26 +209,99 @@ def update_user(
     owner: Annotated[User, Depends(require_owner)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Update a staff account's name, password, role, or active state (OWNER only)."""
+    """Update a staff/owner account's name, username, role, or active state (OWNER only)."""
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found.")
 
     changes = payload.model_dump(exclude_unset=True)
-    if "password" in changes and changes["password"] is not None:
-        user.password_hash = hash_password(changes.pop("password"))
+
+    # Safeguards: cannot deactivate self; system must keep at least one active OWNER
+    target_active = changes.get("is_active", user.is_active)
+    target_role = changes.get("role", user.role)
+
+    if user.id == owner.id and target_active is False:
+        raise HTTPException(status_code=400, detail="You cannot deactivate your own account.")
+
+    if user.role == "OWNER" and user.is_active and (target_active is False or target_role != "OWNER"):
+        other_active_owners = db.scalar(
+            select(func.count(User.id)).where(
+                User.role == "OWNER",
+                User.is_active.is_(True),
+                User.id != user.id,
+            )
+        )
+        if not other_active_owners:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot deactivate or demote the last active OWNER.",
+            )
+
+    audit_diff: dict[str, object] = {}
+    if "username" in changes and changes["username"] is not None:
+        try:
+            new_uname = validate_and_normalize_username(changes["username"])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        dup = db.scalar(
+            select(User).where(func.lower(User.username) == new_uname, User.id != user.id)
+        )
+        if dup is not None:
+            raise HTTPException(status_code=409, detail=f"Username '{new_uname}' is already taken.")
+        if new_uname != user.username:
+            audit_diff["username"] = {"before": user.username, "after": new_uname}
+            user.username = new_uname
+
     if "name" in changes and changes["name"] is not None:
-        user.name = changes.pop("name").strip()
-    for field, val in changes.items():
-        setattr(user, field, val)
+        new_name = changes["name"].strip()
+        if new_name != user.name:
+            audit_diff["name"] = {"before": user.name, "after": new_name}
+            user.name = new_name
+
+    if "role" in changes and changes["role"] is not None and changes["role"] != user.role:
+        audit_diff["role"] = {"before": user.role, "after": changes["role"]}
+        user.role = changes["role"]
+
+    if "is_active" in changes and changes["is_active"] is not None and changes["is_active"] != user.is_active:
+        audit_diff["is_active"] = {"before": user.is_active, "after": changes["is_active"]}
+        user.is_active = changes["is_active"]
+        if not user.is_active:
+            user.token_version += 1
+
+    record_audit(db, owner.id, "UPDATE_USER", "user", user.id, audit_diff)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/users/{user_id}/reset-password", response_model=UserOut)
+def reset_staff_password(
+    user_id: int,
+    payload: StaffResetPasswordRequest,
+    owner: Annotated[User, Depends(require_owner)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Set a temporary password for a user and force change at next login (OWNER only)."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    try:
+        validate_password_policy(payload.temporary_password, user.username)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    user.password_hash = hash_password(payload.temporary_password)
+    user.must_change_password = True
+    user.token_version += 1
 
     record_audit(
         db,
         owner.id,
-        "UPDATE_USER",
+        "RESET_STAFF_PASSWORD",
         "user",
         user.id,
-        {"updated_fields": list(payload.model_dump(exclude_unset=True).keys())},
+        {"target_username": user.username, "must_change_password": True},
     )
     db.commit()
     db.refresh(user)

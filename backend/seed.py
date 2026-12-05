@@ -87,6 +87,8 @@ def seed_database() -> None:
                 password_hash=hash_password("owner123"),
                 role="OWNER",
                 is_active=True,
+                token_version=0,
+                must_change_password=True,
             )
             db.add(owner)
 
@@ -98,6 +100,8 @@ def seed_database() -> None:
                 password_hash=hash_password("staff123"),
                 role="STAFF",
                 is_active=True,
+                token_version=0,
+                must_change_password=True,
             )
             db.add(staff)
         db.flush()
@@ -167,6 +171,7 @@ def seed_database() -> None:
                 db.add(member)
                 db.flush()
 
+                handler_user_id = owner.id if idx % 2 == 0 else staff.id
                 membership = Membership(
                     member_id=member.id,
                     plan_id=plan.id,
@@ -176,6 +181,8 @@ def seed_database() -> None:
                     end_date=end_date,
                     amount_due=plan.price,
                     status_override=status_override,
+                    created_by=handler_user_id,
+                    event_type="NEW_JOIN",
                 )
                 db.add(membership)
                 db.flush()
@@ -194,7 +201,7 @@ def seed_database() -> None:
                     amount_paid=plan.price,
                     method=pay_method,
                     paid_on=paid_on_dt,
-                    received_by=owner.id if idx % 2 == 0 else staff.id,
+                    received_by=handler_user_id,
                     note="Seeded payment",
                 )
                 db.add(payment)
@@ -206,6 +213,7 @@ def seed_database() -> None:
                             member_id=member.id,
                             membership_id=membership.id,
                             reminder_type="T_MINUS_2",
+                            target_end_date=end_date,
                             channel="WHATSAPP_LINK",
                             status="PENDING",
                             generated_on=today,
@@ -217,6 +225,7 @@ def seed_database() -> None:
                             member_id=member.id,
                             membership_id=membership.id,
                             reminder_type="EXPIRY_DAY",
+                            target_end_date=end_date,
                             channel="WHATSAPP_LINK",
                             status="SENT",
                             generated_on=today,
@@ -230,6 +239,7 @@ def seed_database() -> None:
                             member_id=member.id,
                             membership_id=membership.id,
                             reminder_type="OVERDUE_3",
+                            target_end_date=end_date,
                             channel="WHATSAPP_LINK",
                             status="PENDING",
                             generated_on=today,

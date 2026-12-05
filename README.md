@@ -32,7 +32,7 @@ python -m venv .venv
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 ```
 
-Seeded demo accounts:
+Seeded demo accounts (both have `must_change_password = true`, so you will be prompted to set a new password on first login):
 - **Owner (full access):** username `owner` / password `owner123`
 - **Staff (reception desk):** username `desk` / password `staff123`
 
@@ -89,6 +89,47 @@ Follow these steps to switch from free Link Mode (`wa.me`) to automated sending 
    - **Verify token:** the exact `WHATSAPP_VERIFY_TOKEN` from your `.env`
    - Subscribe to the **`messages`** webhook field so `SENT`, `DELIVERED`, `READ`, and `FAILED` statuses update automatically.
 8. **Set environment variables, test, and switch channel:** Populate `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` in `.env`, restart the backend, open **Settings → Test WhatsApp Cloud API Message** and click **Send test message**, then switch **Messaging Channel** from `Link Mode` to `Meta Cloud API` and save.
+
+---
+
+## Changing Your Username and Password
+
+- Every signed-in user (**Owner** and **Staff**) can open **My Account** by clicking their `@username` pill in the top header.
+- Changing either username or password requires confirming the **current password**.
+- **Username rules:** 4–30 characters (`letters`, `numbers`, `_`, `.`), stored and matched case-insensitively.
+- **Password rules:** Minimum 8 characters, cannot match your username, and must differ from your current password.
+- Changing your password increments `token_version` on your user record—immediately invalidating all other active sessions/tokens while keeping your current session signed in with a fresh token.
+- Five wrong current-password attempts lock account changes for **15 minutes**.
+- **Owner Staff Management (Settings → Staff Accounts):** Owners can edit a staff member's name/username, activate or deactivate accounts (without deleting history; cannot deactivate yourself or the last active Owner), and issue a temporary password that forces a password change at next login (`must_change_password = true`).
+
+---
+
+## History and Who Processed Each Membership
+
+- Every membership creation path (**Add Member**, **Renew**, and **Bulk Import**) records `created_by` (matching `payments.received_by`) and `event_type` (`NEW_JOIN` or `RENEWAL`).
+- The **History** tab lists events newest-first with date/time (IST), member link, `NEW MEMBER` / `RENEWAL` / `VOIDED` / `Edited` badges, validity period, payment amount/method, and the processor's name (showing `(inactive)` if deactivated).
+- **Visibility:** `OWNER` sees all events and staff filters; `STAFF` sees only events they processed (enforced in the API). Member Detail also shows that member's visible History events, and **Reports → By Staff** aggregates collections by staff for any chosen date range.
+
+---
+
+## Editing and Voiding Entries (Rules and Permissions)
+
+- **Editing:** Click **Details → Edit Entry** on any History row to edit Plan, Start Date (End Date recomputes automatically as `start_date + duration - 1`; Owner can manually override), Amount Paid, Payment Method, Note, or (Owner-only) Processed By. A mandatory **Edit Reason** and a **Before / After confirmation** are required before saving.
+- **Permissions:** `OWNER` can edit any non-voided, non-archived entry anytime; `STAFF` can edit only their own entries within **24 hours** of creation (and cannot reassign Processed By).
+- **Safety & Side Effects:** Overlapping membership dates and invalid dependent shifts are rejected. Membership and linked payment updates execute in one atomic database transaction. Changing the current membership's end date marks stale `PENDING` reminders as `SKIPPED` (`"membership edited"`), preserves `SENT`/`DELIVERED` rows, and allows the daily job to generate new reminders for the updated end date. Every edit appends before/after JSON and the reason to the read-only **Edit Trail** (`audit_log`).
+- **Voiding:** Entries are never hard-deleted. Owners can click **Void** (with a mandatory reason), which sets `is_voided = true` on both the membership and its payment, excludes them from Dashboard/Reports/status calculations, and keeps them visible in History with a `VOIDED` badge.
+
+---
+
+## Upgrading an Existing Database (Migration & Backfill)
+
+> **WARNING — Back Up SQLite First:** Before running migrations on an existing deployment, make a hot backup or file copy of `gymdesk.db` (e.g., `copy gymdesk.db gymdesk.db.bak`).
+
+Run Alembic from `gymdesk/backend`:
+```powershell
+.\.venv\Scripts\alembic.exe upgrade head
+```
+Migration `0002_account_and_history` adds the account security columns, membership `created_by`/`event_type`/`edited_*`/`is_voided` fields, `payments.is_voided`, and `reminders_log.target_end_date`, and safely backfills existing rows in place (`NEW_JOIN` for earliest membership per member, `RENEWAL` for later ones, `created_by` from linked payment or first `OWNER` with `note = "backfilled"`).
 
 ---
 

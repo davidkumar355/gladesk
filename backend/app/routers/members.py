@@ -26,6 +26,12 @@ from app.schemas import (
     RenewPreviewOut,
     RenewRequest,
 )
+from app.services.history import (
+    _ensure_utc,
+    can_view_history_entry,
+    determine_event_type_for_member,
+    serialize_history_entry,
+)
 from app.services.membership import (
     STATUS_FROZEN,
     compute_renewal_dates,
@@ -220,6 +226,9 @@ def create_member(
         start_date=start_date,
         end_date=end_date,
         amount_due=default_price if plan_id is not None else payload.amount_paid,
+        created_by=current_user.id,
+        event_type=determine_event_type_for_member(db, member.id),
+        note=payload.payment_note.strip() or f"Initial {plan_name} membership",
     )
     db.add(membership)
     db.flush()
@@ -256,28 +265,29 @@ def create_member(
 @router.get("/{member_id}", response_model=MemberDetail)
 def get_member_detail(
     member_id: int,
-    _: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Fetch full member profile with memberships, payments, and reminder history."""
+    """Fetch full member profile with memberships, payments, reminders, and history."""
     member = _get_member_or_404(db, member_id)
     setting = get_or_create_settings(db)
     today = today_ist()
     window = get_reminder_window_days(setting.reminder_days_before)
     grace = setting.grace_period_days
 
-    memberships = db.scalars(
+    all_memberships = db.scalars(
         select(Membership)
         .where(Membership.member_id == member.id)
         .order_by(Membership.end_date.desc(), Membership.id.desc())
     ).all()
+    active_memberships = [m for m in all_memberships if not m.is_voided]
     serialized_memberships: list[MembershipOut] = [
-        serialize_membership(m, today, grace, window) for m in memberships
+        serialize_membership(m, today, grace, window) for m in active_memberships
     ]
 
     payments = db.scalars(
         select(Payment)
-        .where(Payment.member_id == member.id)
+        .where(Payment.member_id == member.id, Payment.is_voided.is_(False))
         .order_by(Payment.paid_on.desc(), Payment.id.desc())
     ).all()
     user_names = {
@@ -296,9 +306,18 @@ def get_member_detail(
             received_by=p.received_by,
             received_by_name=user_names.get(p.received_by),
             note=p.note,
+            is_voided=p.is_voided,
         )
         for p in payments
     ]
+
+    # History section sorted newest first by created_at DESC, filtered by single visibility rule
+    history_rows = sorted(
+        [m for m in all_memberships if can_view_history_entry(m, current_user)],
+        key=lambda m: (_ensure_utc(m.created_at), m.id),
+        reverse=True,
+    )
+    serialized_history = [serialize_history_entry(db, m) for m in history_rows]
 
     reminders = db.scalars(
         select(ReminderLog)
@@ -341,6 +360,7 @@ def get_member_detail(
         memberships=serialized_memberships,
         payments=serialized_payments,
         reminders=serialized_reminders,
+        history=serialized_history,
     )
 
 
@@ -538,6 +558,7 @@ def renew_membership(
         renewal_mode=setting.renewal_mode,
     )
 
+    event_type = determine_event_type_for_member(db, member.id)
     new_membership = Membership(
         member_id=member.id,
         plan_id=plan.id,
@@ -546,6 +567,9 @@ def renew_membership(
         start_date=start_date,
         end_date=end_date,
         amount_due=plan.price,
+        created_by=current_user.id,
+        event_type=event_type,
+        note=payload.note.strip() or f"Renewal ({plan.name})",
     )
     db.add(new_membership)
     db.flush()

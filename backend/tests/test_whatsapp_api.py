@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_config
-from app.models import Member, Membership, Plan, ReminderLog, Setting
+from app.models import Member, Membership, Plan, ReminderLog, Setting, User
 from app.services.channels.base import MessageContext
 from app.services.channels.cloud_api import (
     WhatsAppCloudApiChannel,
@@ -209,6 +209,7 @@ def test_daily_job_continues_when_one_api_send_fails(db_session, monkeypatch):
     setting = db_session.get(Setting, 1)
     setting.messaging_channel = "api"
     plan = db_session.scalar(select(Plan).where(Plan.name == "Monthly"))
+    owner = db_session.scalar(select(User).where(User.role == "OWNER"))
     today = date(2026, 12, 4)
 
     for idx, phone in enumerate(["+919800001001", "+919800001002"]):
@@ -229,6 +230,8 @@ def test_daily_job_continues_when_one_api_send_fails(db_session, monkeypatch):
                 start_date=today - timedelta(days=27),
                 end_date=today + timedelta(days=2),
                 amount_due=1000,
+                created_by=owner.id,
+                event_type="NEW_JOIN",
             )
         )
     db_session.commit()
@@ -280,6 +283,7 @@ def test_webhook_verification_signature_monotonic_status_and_fallback_to_link(cl
 
     # Create a member and two reminder rows (one SENT via API, one FAILED via API)
     plan = db_session.scalar(select(Plan).where(Plan.name == "Monthly"))
+    owner = db_session.scalar(select(User).where(User.role == "OWNER"))
     today = date(2026, 12, 4)
     member = Member(
         full_name="Webhook Tester",
@@ -297,6 +301,8 @@ def test_webhook_verification_signature_monotonic_status_and_fallback_to_link(cl
         start_date=today - timedelta(days=27),
         end_date=today + timedelta(days=2),
         amount_due=1000,
+        created_by=owner.id,
+        event_type="NEW_JOIN",
     )
     db_session.add(mship)
     db_session.flush()
@@ -305,6 +311,7 @@ def test_webhook_verification_signature_monotonic_status_and_fallback_to_link(cl
         member_id=member.id,
         membership_id=mship.id,
         reminder_type="T_MINUS_2",
+        target_end_date=mship.end_date,
         channel="WHATSAPP_API",
         status="SENT",
         provider_message_id="wamid.track-1",
@@ -314,6 +321,7 @@ def test_webhook_verification_signature_monotonic_status_and_fallback_to_link(cl
         member_id=member.id,
         membership_id=mship.id,
         reminder_type="EXPIRY_DAY",
+        target_end_date=mship.end_date,
         channel="WHATSAPP_API",
         status="FAILED",
         error_code="131042",

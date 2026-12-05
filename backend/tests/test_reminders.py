@@ -5,7 +5,7 @@ from urllib.parse import unquote
 
 from sqlalchemy import select
 
-from app.models import Member, Membership, Plan, ReminderLog
+from app.models import Member, Membership, Plan, ReminderLog, User
 from app.services.channels.link import WhatsAppLinkChannel
 from app.services.reminders import (
     build_message_context,
@@ -16,6 +16,7 @@ from app.services.reminders import (
 
 def _create_member_with_offset(db, name: str, phone: str, end_date: date, opt_in=True, frozen=False, archived=False):
     plan = db.scalar(select(Plan).where(Plan.name == "Monthly"))
+    owner = db.scalar(select(User).where(User.role == "OWNER"))
     member = Member(
         full_name=name,
         phone=phone,
@@ -34,6 +35,8 @@ def _create_member_with_offset(db, name: str, phone: str, end_date: date, opt_in
         end_date=end_date,
         amount_due=plan.price,
         status_override="FROZEN" if frozen else None,
+        created_by=owner.id,
+        event_type="NEW_JOIN",
     )
     db.add(mship)
     db.flush()
@@ -58,6 +61,7 @@ def test_daily_reminder_generation_and_deduplication(db_session):
         db_session, "Already Renewed", "+919800000008", today - timedelta(days=3)
     )
     plan = db_session.scalar(select(Plan).where(Plan.name == "Monthly"))
+    owner = db_session.scalar(select(User).where(User.role == "OWNER"))
     db_session.add(
         Membership(
             member_id=m_renewed.id,
@@ -67,6 +71,8 @@ def test_daily_reminder_generation_and_deduplication(db_session):
             start_date=today - timedelta(days=2),
             end_date=today + timedelta(days=27),
             amount_due=1000,
+            created_by=owner.id,
+            event_type="RENEWAL",
         )
     )
     db_session.commit()
@@ -111,5 +117,5 @@ def test_whatsapp_link_channel_builds_encoded_wa_me_url(db_session):
     assert result.wa_url.startswith("https://wa.me/919123456789?text=")
     decoded = unquote(result.wa_url.split("?text=", 1)[1])
     assert "Priya Verma" in decoded
-    assert "GlaDesk" in decoded
+    assert "Gladiator" in decoded or "GlaDesk" in decoded
     assert "06 Dec 2026" in decoded

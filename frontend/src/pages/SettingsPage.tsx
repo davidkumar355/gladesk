@@ -3,7 +3,11 @@ import { apiFetch, ApiError, downloadAuthorizedFile } from '../api/client';
 import type { MessagingChannel, Plan, RenewalMode, SettingsData, User } from '../types';
 import { formatDateTimeIST, formatINR } from '../utils/format';
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  currentUser: User;
+}
+
+export function SettingsPage({ currentUser }: SettingsPageProps) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -28,6 +32,11 @@ export function SettingsPage() {
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffUsername, setNewStaffUsername] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserUsername, setEditUserUsername] = useState('');
+  const [resetUserId, setResetUserId] = useState<number | null>(null);
+  const [tempPassword, setTempPassword] = useState('');
 
   const loadAll = useCallback(async () => {
     try {
@@ -148,11 +157,56 @@ export function SettingsPage() {
   }
 
   async function handleToggleUser(u: User) {
-    await apiFetch(`/api/users/${u.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ is_active: !u.is_active }),
-    });
-    await loadAll();
+    setError(null);
+    setToast(null);
+    try {
+      await apiFetch(`/api/users/${u.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: !u.is_active }),
+      });
+      setToast(`${u.name} is now ${!u.is_active ? 'active' : 'inactive'}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to update staff status.');
+    }
+  }
+
+  async function handleSaveStaffEdit(e: FormEvent, userId: number) {
+    e.preventDefault();
+    setError(null);
+    setToast(null);
+    try {
+      await apiFetch(`/api/users/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editUserName.trim(),
+          username: editUserUsername.trim(),
+        }),
+      });
+      setEditingUserId(null);
+      setToast('Staff account updated.');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to update staff account.');
+    }
+  }
+
+  async function handleResetStaffPassword(e: FormEvent, userId: number) {
+    e.preventDefault();
+    setError(null);
+    setToast(null);
+    try {
+      await apiFetch(`/api/users/${userId}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ temporary_password: tempPassword }),
+      });
+      setResetUserId(null);
+      setTempPassword('');
+      setToast('Temporary password set. User must change it on next login.');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to reset password.');
+    }
   }
 
   if (loading || !settings) {
@@ -389,29 +443,134 @@ export function SettingsPage() {
       <section className="bg-surface-card border border-border rounded-lg p-4 flex flex-col gap-3">
         <h2 className="font-headline text-[17px] font-bold text-on-surface">Staff Accounts</h2>
         <div className="divide-y divide-border">
-          {users.map((u) => (
-            <div key={u.id} className="py-2.5 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[14px] font-semibold text-on-surface">
-                  {u.name} <span className="text-[12px] text-muted">(@{u.username})</span>
-                </p>
-                <p className="text-[11px] font-label uppercase text-primary">{u.role}</p>
+          {users.map((u) => {
+            const isSelf = u.id === currentUser.id;
+            const isEditing = editingUserId === u.id;
+            const isResetting = resetUserId === u.id;
+            return (
+              <div key={u.id} className="py-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p className="text-[14px] font-semibold text-on-surface">
+                      {u.name}{' '}
+                      <span className="text-[12px] text-muted">(@{u.username})</span>
+                      {!u.is_active && (
+                        <span className="ml-1.5 text-[11px] text-warning">(inactive)</span>
+                      )}
+                    </p>
+                    <p className="text-[11px] font-label uppercase text-primary">
+                      {u.role}
+                      {u.must_change_password ? ' · TEMP PASSWORD PENDING' : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isEditing) {
+                          setEditingUserId(null);
+                        } else {
+                          setEditingUserId(u.id);
+                          setEditUserName(u.name);
+                          setEditUserUsername(u.username);
+                          setResetUserId(null);
+                        }
+                      }}
+                      className="min-h-[38px] px-2.5 rounded bg-surface-input border border-border text-[12px] font-label font-semibold text-on-surface"
+                    >
+                      {isEditing ? 'Cancel' : 'Edit'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isResetting) {
+                          setResetUserId(null);
+                        } else {
+                          setResetUserId(u.id);
+                          setTempPassword('');
+                          setEditingUserId(null);
+                        }
+                      }}
+                      className="min-h-[38px] px-2.5 rounded bg-surface-input border border-border text-[12px] font-label font-semibold text-warning"
+                    >
+                      {isResetting ? 'Cancel' : 'Reset Password'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isSelf}
+                      title={isSelf ? 'You cannot deactivate your own account' : undefined}
+                      onClick={() => handleToggleUser(u)}
+                      className={`min-h-[38px] px-3 rounded font-label text-[12px] font-bold border disabled:opacity-40 ${
+                        u.is_active
+                          ? 'bg-primary-muted border-primary/30 text-primary'
+                          : 'bg-error-surface border-error/40 text-on-error-surface'
+                      }`}
+                    >
+                      {u.is_active ? 'Active' : 'Inactive'}
+                    </button>
+                  </div>
+                </div>
+
+                {isEditing && (
+                  <form
+                    onSubmit={(e) => handleSaveStaffEdit(e, u.id)}
+                    className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1"
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={editUserName}
+                      onChange={(e) => setEditUserName(e.target.value)}
+                      placeholder="Full name"
+                      className="min-h-[42px] px-3 rounded bg-surface-input border border-border text-[13px]"
+                    />
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={30}
+                      value={editUserUsername}
+                      onChange={(e) => setEditUserUsername(e.target.value)}
+                      placeholder="Username"
+                      className="min-h-[42px] px-3 rounded bg-surface-input border border-border text-[13px]"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[42px] px-4 rounded bg-primary text-on-primary font-label text-[13px] font-bold"
+                    >
+                      Save User
+                    </button>
+                  </form>
+                )}
+
+                {isResetting && (
+                  <form
+                    onSubmit={(e) => handleResetStaffPassword(e, u.id)}
+                    className="flex gap-2 pt-1"
+                  >
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={tempPassword}
+                      onChange={(e) => setTempPassword(e.target.value)}
+                      placeholder="Temporary password (min 8 chars)"
+                      className="flex-1 min-h-[42px] px-3 rounded bg-surface-input border border-warning text-[13px]"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[42px] px-4 rounded bg-warning text-on-warning font-label text-[13px] font-bold"
+                    >
+                      Set Temp Password
+                    </button>
+                  </form>
+                )}
               </div>
-              {u.role !== 'OWNER' && (
-                <button
-                  type="button"
-                  onClick={() => handleToggleUser(u)}
-                  className={`min-h-[40px] px-3 rounded font-label text-[12px] font-bold border ${
-                    u.is_active
-                      ? 'bg-primary-muted border-primary/30 text-primary'
-                      : 'bg-error-surface border-error/40 text-on-error-surface'
-                  }`}
-                >
-                  {u.is_active ? 'Active' : 'Disabled'}
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <form onSubmit={handleCreateStaff} className="pt-2 border-t border-border grid grid-cols-1 md:grid-cols-4 gap-2">

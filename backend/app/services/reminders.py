@@ -158,7 +158,7 @@ def generate_daily_reminders(
     for member in members:
         latest = db.scalar(
             select(Membership)
-            .where(Membership.member_id == member.id)
+            .where(Membership.member_id == member.id, Membership.is_voided.is_(False))
             .order_by(Membership.end_date.desc(), Membership.id.desc())
             .limit(1)
         )
@@ -173,6 +173,7 @@ def generate_daily_reminders(
             select(ReminderLog).where(
                 ReminderLog.membership_id == latest.id,
                 ReminderLog.reminder_type == reminder_type,
+                ReminderLog.target_end_date == latest.end_date,
             )
         )
         if existing is not None:
@@ -183,6 +184,7 @@ def generate_daily_reminders(
                 member_id=member.id,
                 membership_id=latest.id,
                 reminder_type=reminder_type,
+                target_end_date=latest.end_date,
                 channel=channel_code,
                 status="SKIPPED",
                 generated_on=ref_today,
@@ -197,6 +199,7 @@ def generate_daily_reminders(
             member_id=member.id,
             membership_id=latest.id,
             reminder_type=reminder_type,
+            target_end_date=latest.end_date,
             channel=channel_code,
             status="PENDING",
             generated_on=ref_today,

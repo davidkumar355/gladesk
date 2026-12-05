@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from app.auth import hash_password, login_rate_limiter
+from app.auth import hash_password, login_rate_limiter, password_confirm_limiter
 from app.config import get_config
 from app.database import Base, build_engine, get_db
 from app.main import create_app
@@ -32,6 +32,7 @@ def test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     get_config.cache_clear()
     login_rate_limiter.clear()
+    password_confirm_limiter.clear()
 
     engine = build_engine(f"sqlite:///{db_file.as_posix()}")
     Base.metadata.create_all(bind=engine)

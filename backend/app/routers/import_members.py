@@ -21,6 +21,7 @@ from app.schemas import (
     ImportPreviewRowOut,
     ImportRowInput,
 )
+from app.services.history import determine_event_type_for_member
 from app.services.membership import normalize_indian_phone
 
 router = APIRouter(prefix="/api/import", tags=["import"])
@@ -216,6 +217,7 @@ def commit_import_rows(
         db.add(member)
         db.flush()
 
+        event_type = determine_event_type_for_member(db, member.id)
         membership = Membership(
             member_id=member.id,
             plan_id=item.plan_id,
@@ -224,6 +226,9 @@ def commit_import_rows(
             start_date=item.start_date,
             end_date=item.end_date,
             amount_due=item.amount_paid,
+            created_by=current_user.id,
+            event_type=event_type,
+            note="Bulk import",
         )
         db.add(membership)
         db.flush()

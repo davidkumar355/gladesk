@@ -24,6 +24,7 @@ class UserOut(BaseModel):
     username: str
     role: UserRole
     is_active: bool
+    must_change_password: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -36,16 +37,30 @@ class TokenResponse(BaseModel):
 
 class StaffCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    username: str = Field(min_length=2, max_length=64)
-    password: str = Field(min_length=4, max_length=128)
+    username: str = Field(min_length=4, max_length=30)
+    password: str = Field(min_length=8, max_length=128)
     role: UserRole = "STAFF"
 
 
 class StaffUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    password: str | None = Field(default=None, min_length=4, max_length=128)
+    username: str | None = Field(default=None, min_length=4, max_length=30)
     role: UserRole | None = None
     is_active: bool | None = None
+
+
+class StaffResetPasswordRequest(BaseModel):
+    temporary_password: str = Field(min_length=8, max_length=128)
+
+
+class ChangeUsernameRequest(BaseModel):
+    new_username: str = Field(min_length=4, max_length=30)
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 # --- Plans ---
@@ -120,6 +135,13 @@ class MembershipOut(BaseModel):
     computed_status: str
     days_delta: int
     created_at: datetime
+    created_by: int
+    created_by_name: str | None = None
+    event_type: str
+    edited_at: datetime | None = None
+    edited_by: int | None = None
+    note: str = ""
+    is_voided: bool = False
 
 
 class PaymentOut(BaseModel):
@@ -132,6 +154,7 @@ class PaymentOut(BaseModel):
     received_by: int
     received_by_name: str | None = None
     note: str
+    is_voided: bool = False
 
 
 class MemberSummary(BaseModel):
@@ -178,6 +201,7 @@ class MemberDetail(BaseModel):
     memberships: list[MembershipOut]
     payments: list[PaymentOut]
     reminders: list[MemberReminderItem]
+    history: list["HistoryEntryOut"] = []
 
 
 class RenewPreviewOut(BaseModel):
@@ -294,8 +318,21 @@ class MonthlyRevenuePoint(BaseModel):
     total: int
 
 
+class ReportsByStaffRow(BaseModel):
+    user_id: int
+    name: str
+    is_active: bool
+    events: int
+    new_members: int
+    renewals: int
+    total_collected: int
+    by_method: dict[str, int]
+
+
 class ReportsOut(BaseModel):
     month_label: str
+    start_date: date
+    end_date: date
     total_collected: int
     by_method: dict[str, int]
     new_joins: int
@@ -308,6 +345,127 @@ class ReportsOut(BaseModel):
     messaging_channel: MessagingChannelType
     api_sent_this_month: int | None = None
     api_delivery_rate: float | None = None
+    by_staff: list[ReportsByStaffRow] = []
+
+
+# --- History, Edit & Void ---
+
+EventType = Literal["NEW_JOIN", "RENEWAL"]
+
+
+class HistoryEntryOut(BaseModel):
+    id: int
+    member_id: int
+    member_name: str
+    member_phone: str
+    member_user_code: int | None
+    member_is_archived: bool
+    event_type: EventType
+    plan_id: int | None
+    plan_name: str
+    duration_days: int
+    start_date: date
+    end_date: date
+    amount_paid: int
+    method: PaymentMethod
+    note: str
+    created_at: datetime
+    created_by: int
+    created_by_name: str
+    created_by_is_active: bool
+    edited_at: datetime | None = None
+    edited_by: int | None = None
+    edited_by_name: str | None = None
+    is_voided: bool = False
+    voided_at: datetime | None = None
+    voided_by_name: str | None = None
+    void_reason: str | None = None
+
+
+class HistoryPerUserOut(BaseModel):
+    user_id: int
+    name: str
+    is_active: bool
+    events: int
+    amount_collected: int
+
+
+class HistorySummaryOut(BaseModel):
+    total_events: int
+    new_members: int
+    renewals: int
+    total_collected: int
+    per_user: list[HistoryPerUserOut]
+
+
+class HistoryStaffOption(BaseModel):
+    id: int
+    name: str
+    is_active: bool
+
+
+class HistoryListOut(BaseModel):
+    start_date: date
+    end_date: date
+    items: list[HistoryEntryOut]
+    summary: HistorySummaryOut
+    staff_options: list[HistoryStaffOption] = []
+
+
+class HistoryEditTrailItem(BaseModel):
+    id: int
+    action: str
+    timestamp: datetime
+    editor_id: int | None
+    editor_name: str
+    reason: str
+    before: dict[str, object]
+    after: dict[str, object]
+    end_date_overridden: bool = False
+
+
+class HistoryEntryDetailOut(BaseModel):
+    entry: HistoryEntryOut
+    can_edit: bool
+    edit_disabled_reason: str | None = None
+    can_void: bool
+    latest_edit_reason: str | None = None
+    edit_trail: list[HistoryEditTrailItem]
+
+
+class HistoryEditPreviewRequest(BaseModel):
+    plan_id: int | None = None
+    start_date: date | None = None
+    amount_paid: int | None = Field(default=None, ge=0, le=1_000_000)
+    method: PaymentMethod | None = None
+    note: str | None = Field(default=None, max_length=1000)
+    processed_by: int | None = None
+    manual_end_date: date | None = None
+
+
+class HistoryFieldDiff(BaseModel):
+    field: str
+    label: str
+    before: str
+    after: str
+
+
+class HistoryEditPreviewOut(BaseModel):
+    computed_end_date: date
+    final_end_date: date
+    end_date_overridden: bool
+    resulting_member_status: str
+    pending_reminders_to_skip: int
+    changes: list[HistoryFieldDiff]
+    effect_summary: str
+
+
+class HistoryEditRequest(HistoryEditPreviewRequest):
+    edit_reason: str = Field(min_length=1, max_length=500)
+
+
+class HistoryVoidRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
 
 
 # --- Settings ---

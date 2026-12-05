@@ -10,8 +10,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_config
 from app.routers import (
+    account,
     auth,
     backups,
+    history,
     import_members,
     members,
     payments,
@@ -56,8 +58,10 @@ def create_app() -> FastAPI:
     app.mount("/uploads", StaticFiles(directory=str(upload_root)), name="uploads")
 
     app.include_router(auth.router)
+    app.include_router(account.router)
     app.include_router(plans.router)
     app.include_router(members.router)
+    app.include_router(history.router)
     app.include_router(payments.router)
     app.include_router(reminders.router)
     app.include_router(reports.router)

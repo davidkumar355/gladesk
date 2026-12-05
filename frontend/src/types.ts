@@ -10,6 +10,7 @@ export interface User {
   username: string;
   role: UserRole;
   is_active: boolean;
+  must_change_password?: boolean;
 }
 
 export interface Plan {
@@ -33,6 +34,13 @@ export interface Membership {
   computed_status: MembershipStatus;
   days_delta: number;
   created_at: string;
+  created_by: number;
+  created_by_name?: string | null;
+  event_type: string;
+  edited_at?: string | null;
+  edited_by?: number | null;
+  note?: string;
+  is_voided?: boolean;
 }
 
 export interface Payment {
@@ -45,6 +53,7 @@ export interface Payment {
   received_by: number;
   received_by_name: string | null;
   note: string;
+  is_voided?: boolean;
 }
 
 export interface MemberSummary {
@@ -91,6 +100,7 @@ export interface MemberDetail {
   memberships: Membership[];
   payments: Payment[];
   reminders: MemberReminderItem[];
+  history: HistoryEntry[];
 }
 
 export interface RenewPreview {
@@ -173,8 +183,21 @@ export interface RemindersListResponse {
   items: ReminderItem[];
 }
 
+export interface ReportsByStaffRow {
+  user_id: number;
+  name: string;
+  is_active: boolean;
+  events: number;
+  new_members: number;
+  renewals: number;
+  total_collected: number;
+  by_method: Record<string, number>;
+}
+
 export interface ReportsData {
   month_label: string;
+  start_date: string;
+  end_date: string;
   total_collected: number;
   by_method: Record<string, number>;
   new_joins: number;
@@ -187,6 +210,98 @@ export interface ReportsData {
   messaging_channel: MessagingChannel;
   api_sent_this_month: number | null;
   api_delivery_rate: number | null;
+  by_staff: ReportsByStaffRow[];
+}
+
+export type EventType = 'NEW_JOIN' | 'RENEWAL';
+
+export interface HistoryEntry {
+  id: number;
+  member_id: number;
+  member_name: string;
+  member_phone: string;
+  member_user_code: number | null;
+  member_is_archived: boolean;
+  event_type: EventType;
+  plan_id: number | null;
+  plan_name: string;
+  duration_days: number;
+  start_date: string;
+  end_date: string;
+  amount_paid: number;
+  method: PaymentMethod;
+  note: string;
+  created_at: string;
+  created_by: number;
+  created_by_name: string;
+  created_by_is_active: boolean;
+  edited_at: string | null;
+  edited_by: number | null;
+  edited_by_name: string | null;
+  is_voided: boolean;
+  voided_at: string | null;
+  voided_by_name: string | null;
+  void_reason: string | null;
+}
+
+export interface HistoryPerUser {
+  user_id: number;
+  name: string;
+  is_active: boolean;
+  events: number;
+  amount_collected: number;
+}
+
+export interface HistoryListResponse {
+  start_date: string;
+  end_date: string;
+  items: HistoryEntry[];
+  summary: {
+    total_events: number;
+    new_members: number;
+    renewals: number;
+    total_collected: number;
+    per_user: HistoryPerUser[];
+  };
+  staff_options: { id: number; name: string; is_active: boolean }[];
+}
+
+export interface HistoryEditTrailItem {
+  id: number;
+  action: string;
+  timestamp: string;
+  editor_id: number | null;
+  editor_name: string;
+  reason: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  end_date_overridden: boolean;
+}
+
+export interface HistoryEntryDetail {
+  entry: HistoryEntry;
+  can_edit: boolean;
+  edit_disabled_reason: string | null;
+  can_void: boolean;
+  latest_edit_reason: string | null;
+  edit_trail: HistoryEditTrailItem[];
+}
+
+export interface HistoryFieldDiff {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface HistoryEditPreview {
+  computed_end_date: string;
+  final_end_date: string;
+  end_date_overridden: boolean;
+  resulting_member_status: string;
+  pending_reminders_to_skip: number;
+  changes: HistoryFieldDiff[];
+  effect_summary: string;
 }
 
 export interface SettingsData {
