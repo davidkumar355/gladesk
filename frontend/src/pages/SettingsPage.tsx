@@ -32,9 +32,11 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffUsername, setNewStaffUsername] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState<'OWNER' | 'STAFF'>('OWNER');
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserUsername, setEditUserUsername] = useState('');
+  const [editUserRole, setEditUserRole] = useState<'OWNER' | 'STAFF'>('OWNER');
   const [resetUserId, setResetUserId] = useState<number | null>(null);
   const [tempPassword, setTempPassword] = useState('');
 
@@ -143,13 +145,14 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
           name: newStaffName.trim(),
           username: newStaffUsername.trim(),
           password: newStaffPassword,
-          role: 'STAFF',
+          role: newStaffRole,
         }),
       });
       setNewStaffName('');
       setNewStaffUsername('');
       setNewStaffPassword('');
-      setToast('Staff account created.');
+      setNewStaffRole('OWNER');
+      setToast('Account created.');
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create staff user');
@@ -181,10 +184,11 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
         body: JSON.stringify({
           name: editUserName.trim(),
           username: editUserUsername.trim(),
+          role: editUserRole,
         }),
       });
       setEditingUserId(null);
-      setToast('Staff account updated.');
+      setToast('Account updated.');
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to update staff account.');
@@ -439,9 +443,9 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
         </div>
       </section>
 
-      {/* Staff Accounts */}
+      {/* Partner & Staff Accounts */}
       <section className="bg-surface-card border border-border rounded-lg p-4 flex flex-col gap-3">
-        <h2 className="font-headline text-[17px] font-bold text-on-surface">Staff Accounts</h2>
+        <h2 className="font-headline text-[17px] font-bold text-on-surface">Partner &amp; Staff Accounts</h2>
         <div className="divide-y divide-border">
           {users.map((u) => {
             const isSelf = u.id === currentUser.id;
@@ -474,6 +478,7 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
                           setEditingUserId(u.id);
                           setEditUserName(u.name);
                           setEditUserUsername(u.username);
+                          setEditUserRole(u.role);
                           setResetUserId(null);
                         }
                       }}
@@ -517,7 +522,7 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
                 {isEditing && (
                   <form
                     onSubmit={(e) => handleSaveStaffEdit(e, u.id)}
-                    className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1"
+                    className="grid grid-cols-1 md:grid-cols-4 gap-2 pt-1"
                   >
                     <input
                       type="text"
@@ -537,6 +542,14 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
                       placeholder="Username"
                       className="min-h-[42px] px-3 rounded bg-surface-input border border-border text-[13px]"
                     />
+                    <select
+                      value={editUserRole}
+                      onChange={(e) => setEditUserRole(e.target.value as 'OWNER' | 'STAFF')}
+                      className="min-h-[42px] px-3 rounded bg-surface-input border border-border text-[13px]"
+                    >
+                      <option value="OWNER">OWNER (Full Access)</option>
+                      <option value="STAFF">STAFF</option>
+                    </select>
                     <button
                       type="submit"
                       className="min-h-[42px] px-4 rounded bg-primary text-on-primary font-label text-[13px] font-bold"
@@ -573,11 +586,11 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
           })}
         </div>
 
-        <form onSubmit={handleCreateStaff} className="pt-2 border-t border-border grid grid-cols-1 md:grid-cols-4 gap-2">
+        <form onSubmit={handleCreateStaff} className="pt-2 border-t border-border grid grid-cols-1 md:grid-cols-5 gap-2">
           <input
             type="text"
             required
-            placeholder="Staff name"
+            placeholder="Name"
             value={newStaffName}
             onChange={(e) => setNewStaffName(e.target.value)}
             className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-[13px]"
@@ -585,6 +598,8 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
           <input
             type="text"
             required
+            minLength={4}
+            maxLength={30}
             placeholder="Username"
             value={newStaffUsername}
             onChange={(e) => setNewStaffUsername(e.target.value)}
@@ -593,16 +608,25 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
           <input
             type="password"
             required
-            placeholder="Password"
+            minLength={8}
+            placeholder="Password (min 8)"
             value={newStaffPassword}
             onChange={(e) => setNewStaffPassword(e.target.value)}
             className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-[13px]"
           />
+          <select
+            value={newStaffRole}
+            onChange={(e) => setNewStaffRole(e.target.value as 'OWNER' | 'STAFF')}
+            className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-[13px]"
+          >
+            <option value="OWNER">OWNER (Partner)</option>
+            <option value="STAFF">STAFF</option>
+          </select>
           <button
             type="submit"
             className="min-h-[44px] px-4 rounded bg-primary text-on-primary font-label text-[13px] font-bold"
           >
-            Add Staff
+            Add Account
           </button>
         </form>
       </section>

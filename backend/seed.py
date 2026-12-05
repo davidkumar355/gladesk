@@ -95,10 +95,10 @@ def seed_database() -> None:
         staff = db.scalar(select(User).where(User.username == "desk"))
         if staff is None:
             staff = User(
-                name="Riya Front Desk",
+                name="Partner 2 (Desk)",
                 username="desk",
                 password_hash=hash_password("staff123"),
-                role="STAFF",
+                role="OWNER",
                 is_active=True,
                 token_version=0,
                 must_change_password=True,

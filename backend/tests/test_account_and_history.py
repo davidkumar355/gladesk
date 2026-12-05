@@ -604,3 +604,76 @@ def test_voided_entries_excluded_from_totals_and_status_computation(client):
     assert len(hist["items"]) == 1
     assert hist["items"][0]["is_voided"] is True
     assert hist["summary"]["total_collected"] == 0
+
+
+def test_migration_0003_promotes_desk_and_multi_owner_equal_access(tmp_path: Path, client):
+    # 1. Verify Alembic 0003 promotes existing 'desk' account to OWNER and downgrades cleanly
+    db_file = tmp_path / "mig_0003.db"
+    alembic_ini = Path(__file__).resolve().parent.parent / "alembic.ini"
+    cfg = Config(str(alembic_ini))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file.as_posix()}")
+
+    command.upgrade(cfg, "0002_account_and_history")
+    with sqlite3.connect(db_file) as conn:
+        conn.execute(
+            "INSERT INTO users (id, name, username, password_hash, role, is_active) "
+            "VALUES (1, 'Owner', 'owner', 'h', 'OWNER', 1)"
+        )
+        conn.execute(
+            "INSERT INTO users (id, name, username, password_hash, role, is_active) "
+            "VALUES (2, 'Desk', 'desk', 'h', 'STAFF', 1)"
+        )
+        conn.commit()
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_file) as conn:
+        role_after_up = conn.execute("SELECT role FROM users WHERE username = 'desk'").fetchone()[0]
+        assert role_after_up == "OWNER"
+
+    command.downgrade(cfg, "0002_account_and_history")
+    with sqlite3.connect(db_file) as conn:
+        role_after_down = conn.execute("SELECT role FROM users WHERE username = 'desk'").fetchone()[0]
+        assert role_after_down == "STAFF"
+
+    # 2. Verify a 3rd partner created with role="OWNER" sees and can edit another owner's entries
+    owner_hdrs = auth_headers(client, "owner", "owner123")
+    plans = client.get("/api/plans", headers=owner_hdrs).json()
+    monthly = next(p for p in plans if p["name"] == "Monthly")
+
+    partner_resp = client.post(
+        "/api/users",
+        headers=owner_hdrs,
+        json={"name": "Partner 3", "username": "partner3", "password": "password123", "role": "OWNER"},
+    )
+    assert partner_resp.status_code == 201
+    assert partner_resp.json()["role"] == "OWNER"
+
+    created = client.post(
+        "/api/members",
+        headers=owner_hdrs,
+        json={
+            "full_name": "Shared Partner Member",
+            "phone": "9811100088",
+            "plan_id": monthly["id"],
+            "amount_paid": 1000,
+            "method": "UPI",
+        },
+    ).json()
+    mship_id = created["current_membership"]["id"]
+
+    partner_hdrs = auth_headers(client, "partner3", "password123")
+    partner_hist = client.get("/api/history", headers=partner_hdrs)
+    assert partner_hist.status_code == 200
+    assert any(item["id"] == mship_id for item in partner_hist.json()["items"])
+
+    edit_resp = client.patch(
+        f"/api/history/{mship_id}",
+        headers=partner_hdrs,
+        json={"amount_paid": 1200, "edit_reason": "Partner 3 adjusted fee"},
+    )
+    assert edit_resp.status_code == 200
+    assert edit_resp.json()["entry"]["amount_paid"] == 1200
+
+    assert client.get("/api/reports", headers=partner_hdrs).status_code == 200
+    assert client.get("/api/settings", headers=partner_hdrs).status_code == 200
+
