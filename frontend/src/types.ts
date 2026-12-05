@@ -60,7 +60,7 @@ export interface MemberSummary {
   id: number;
   user_code: number | null;
   full_name: string;
-  phone: string;
+  phone: string | null;
   photo_path: string | null;
   whatsapp_opt_in: boolean;
   is_archived: boolean;
@@ -84,7 +84,7 @@ export interface MemberDetail {
   id: number;
   user_code: number | null;
   full_name: string;
-  phone: string;
+  phone: string | null;
   alternate_phone: string | null;
   gender: string | null;
   date_of_birth: string | null;
@@ -105,7 +105,7 @@ export interface MemberDetail {
 
 export interface RenewPreview {
   member_id: number;
-  plan_id: number;
+  plan_id: number | null;
   plan_name: string;
   duration_days: number;
   price: number;
@@ -118,7 +118,7 @@ export interface DashboardRow {
   member_id: number;
   user_code: number | null;
   full_name: string;
-  phone: string;
+  phone: string | null;
   plan_name: string;
   end_date: string;
   days_delta: number;
@@ -152,7 +152,7 @@ export interface ReminderItem {
   member_id: number;
   member_name: string;
   member_user_code: number | null;
-  member_phone: string;
+  member_phone: string | null;
   membership_id: number;
   plan_name: string;
   expiry_date: string;
@@ -219,7 +219,7 @@ export interface HistoryEntry {
   id: number;
   member_id: number;
   member_name: string;
-  member_phone: string;
+  member_phone: string | null;
   member_user_code: number | null;
   member_is_archived: boolean;
   event_type: EventType;

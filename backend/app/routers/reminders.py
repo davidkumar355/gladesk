@@ -273,6 +273,8 @@ def build_direct_whatsapp_link(
     member = db.get(Member, payload.member_id)
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found.")
+    if not member.phone:
+        raise HTTPException(status_code=400, detail="Member has no phone number.")
     latest: Membership | None = get_latest_membership(db, member.id)
     if latest is None:
         raise HTTPException(status_code=400, detail="Member has no membership.")

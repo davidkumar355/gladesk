@@ -86,7 +86,7 @@ def build_message_context(
     return MessageContext(
         gym_name=setting.gym_name,
         member_name=member.full_name,
-        phone=member.phone,
+        phone=member.phone or "",
         plan_name=membership.plan_name,
         expiry_date_str=format_ist_date(membership.end_date),
         days_left=days_left,
@@ -102,11 +102,12 @@ def render_reminder_preview(
     reminder_type: str,
     setting: Setting,
     today: date | None = None,
-) -> tuple[str, str]:
+) -> tuple[str, str | None]:
     """Return (rendered_message_text, wa_me_url) for a member's reminder."""
     ctx = build_message_context(member, membership, reminder_type, setting, today)
     text = render_template_text(ctx.template_text, ctx)
-    return text, build_wa_me_url(member.phone, text)
+    wa_url = build_wa_me_url(member.phone, text) if member.phone else None
+    return text, wa_url
 
 
 def resolve_channel_sender(messaging_channel: str) -> MessageChannel:
@@ -177,6 +178,22 @@ def generate_daily_reminders(
             )
         )
         if existing is not None:
+            continue
+
+        if not member.phone:
+            row = ReminderLog(
+                member_id=member.id,
+                membership_id=latest.id,
+                reminder_type=reminder_type,
+                target_end_date=latest.end_date,
+                channel=channel_code,
+                status="SKIPPED",
+                generated_on=ref_today,
+                skip_reason="no phone number",
+            )
+            db.add(row)
+            summary["generated"] += 1
+            summary["skipped"] += 1
             continue
 
         if not member.whatsapp_opt_in:

@@ -43,7 +43,9 @@ def _parse_date_flexible(raw: str) -> date | None:
 
 def _validate_rows(db: Session, rows: list[ImportRowInput]) -> ImportPreviewOut:
     plans = {p.name.lower(): p for p in db.scalars(select(Plan)).all()}
-    existing_phones = set(db.scalars(select(Member.phone)).all())
+    existing_phones = {
+        p for p in db.scalars(select(Member.phone)).all() if p is not None
+    }
     existing_codes = {
         c for c in db.scalars(select(Member.user_code)).all() if c is not None
     }

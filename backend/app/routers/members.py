@@ -123,7 +123,7 @@ def list_members(
     for member in members:
         if query_raw:
             name_match = query_raw in member.full_name.lower()
-            phone_match = query_digits and query_digits in member.phone
+            phone_match = bool(query_digits and member.phone and query_digits in member.phone)
             code_match = (
                 member.user_code is not None
                 and code_query.isdigit()
@@ -159,24 +159,33 @@ def create_member(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Create a member, initial membership, and payment atomically."""
-    normalized_phone = _normalize_or_422(payload.phone)
-    alt_phone = _normalize_or_422(payload.alternate_phone) if payload.alternate_phone else None
+    normalized_phone = (
+        _normalize_or_422(payload.phone)
+        if payload.phone is not None and payload.phone.strip()
+        else None
+    )
+    alt_phone = (
+        _normalize_or_422(payload.alternate_phone)
+        if payload.alternate_phone is not None and payload.alternate_phone.strip()
+        else None
+    )
 
-    existing = db.scalar(select(Member).where(Member.phone == normalized_phone))
-    if existing is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": f"Phone {normalized_phone} already belongs to {existing.full_name}.",
-                "existing_member": {
-                    "id": existing.id,
-                    "full_name": existing.full_name,
-                    "phone": existing.phone,
-                    "user_code": existing.user_code,
-                    "is_archived": existing.is_archived,
+    if normalized_phone is not None:
+        existing = db.scalar(select(Member).where(Member.phone == normalized_phone))
+        if existing is not None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": f"Phone {normalized_phone} already belongs to {existing.full_name}.",
+                    "existing_member": {
+                        "id": existing.id,
+                        "full_name": existing.full_name,
+                        "phone": existing.phone,
+                        "user_code": existing.user_code,
+                        "is_archived": existing.is_archived,
+                    },
                 },
-            },
-        )
+            )
 
     if payload.user_code is not None:
         code_dup = db.scalar(select(Member).where(Member.user_code == payload.user_code))
@@ -199,7 +208,14 @@ def create_member(
     )
     today = today_ist()
     start_date = payload.start_date or today
-    end_date = start_date + timedelta(days=duration_days - 1)
+    end_date = (
+        payload.end_date
+        if payload.end_date is not None
+        else start_date + timedelta(days=duration_days - 1)
+    )
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date cannot be earlier than start date.")
+    actual_duration_days = (end_date - start_date).days + 1
     now_utc = datetime.now(timezone.utc)
 
     member = Member(
@@ -222,7 +238,7 @@ def create_member(
         member_id=member.id,
         plan_id=plan_id,
         plan_name=plan_name,
-        duration_days=duration_days,
+        duration_days=actual_duration_days,
         start_date=start_date,
         end_date=end_date,
         amount_due=default_price if plan_id is not None else payload.amount_paid,
@@ -375,18 +391,22 @@ def update_member(
     member = _get_member_or_404(db, member_id)
     changes = payload.model_dump(exclude_unset=True)
 
-    if "phone" in changes and changes["phone"] is not None:
-        normalized = _normalize_or_422(changes["phone"])
-        dup = db.scalar(select(Member).where(Member.phone == normalized, Member.id != member_id))
-        if dup is not None:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "message": f"Phone {normalized} already belongs to {dup.full_name}.",
-                    "existing_member": {"id": dup.id, "full_name": dup.full_name, "phone": dup.phone},
-                },
-            )
-        changes["phone"] = normalized
+    if "phone" in changes:
+        raw_phone = changes["phone"]
+        if raw_phone is not None and raw_phone.strip():
+            normalized = _normalize_or_422(raw_phone)
+            dup = db.scalar(select(Member).where(Member.phone == normalized, Member.id != member_id))
+            if dup is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": f"Phone {normalized} already belongs to {dup.full_name}.",
+                        "existing_member": {"id": dup.id, "full_name": dup.full_name, "phone": dup.phone},
+                    },
+                )
+            changes["phone"] = normalized
+        else:
+            changes["phone"] = None
 
     if "alternate_phone" in changes:
         changes["alternate_phone"] = (
@@ -500,16 +520,18 @@ def unfreeze_membership(
 @router.get("/{member_id}/renew-preview", response_model=RenewPreviewOut)
 def preview_renewal(
     member_id: int,
-    plan_id: int,
     _: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
+    plan_id: int | None = None,
+    custom_months: int | None = Query(default=None, ge=1, le=60),
+    custom_price: int | None = Query(default=None, ge=0, le=1_000_000),
     payment_date: date | None = None,
 ):
     """Preview computed start_date and end_date before confirming renewal."""
     member = _get_member_or_404(db, member_id)
-    plan = db.get(Plan, plan_id)
-    if plan is None or not plan.is_active:
-        raise HTTPException(status_code=404, detail="Plan not found or inactive.")
+    resolved_plan_id, plan_name, duration_days, price = _resolve_plan_or_custom(
+        db, plan_id, custom_months, custom_price
+    )
 
     setting = get_or_create_settings(db)
     latest = get_latest_membership(db, member.id)
@@ -517,15 +539,15 @@ def preview_renewal(
     start_date, end_date = compute_renewal_dates(
         current_end_date=latest.end_date if latest else None,
         payment_date=pay_date,
-        duration_days=plan.duration_days,
+        duration_days=duration_days,
         renewal_mode=setting.renewal_mode,
     )
     return RenewPreviewOut(
         member_id=member.id,
-        plan_id=plan.id,
-        plan_name=plan.name,
-        duration_days=plan.duration_days,
-        price=plan.price,
+        plan_id=resolved_plan_id,
+        plan_name=plan_name,
+        duration_days=duration_days,
+        price=price,
         renewal_mode=setting.renewal_mode,
         start_date=start_date,
         end_date=end_date,
@@ -544,32 +566,44 @@ def renew_membership(
     if member.is_archived:
         raise HTTPException(status_code=400, detail="Archived member cannot be renewed.")
 
-    plan = db.get(Plan, payload.plan_id)
-    if plan is None or not plan.is_active:
-        raise HTTPException(status_code=404, detail="Plan not found or inactive.")
+    resolved_plan_id, plan_name, duration_days, default_price = _resolve_plan_or_custom(
+        db, payload.plan_id, payload.custom_months, payload.custom_price
+    )
 
     setting = get_or_create_settings(db)
     latest = get_latest_membership(db, member.id)
     pay_date = payload.payment_date or today_ist()
-    start_date, end_date = compute_renewal_dates(
+    calc_start, calc_end = compute_renewal_dates(
         current_end_date=latest.end_date if latest else None,
         payment_date=pay_date,
-        duration_days=plan.duration_days,
+        duration_days=duration_days,
         renewal_mode=setting.renewal_mode,
     )
+
+    start_date = payload.start_date if payload.start_date is not None else calc_start
+    if payload.end_date is not None:
+        end_date = payload.end_date
+    elif payload.start_date is not None:
+        end_date = start_date + timedelta(days=duration_days - 1)
+    else:
+        end_date = calc_end
+
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date cannot be earlier than start date.")
+    actual_duration_days = (end_date - start_date).days + 1
 
     event_type = determine_event_type_for_member(db, member.id)
     new_membership = Membership(
         member_id=member.id,
-        plan_id=plan.id,
-        plan_name=plan.name,
-        duration_days=plan.duration_days,
+        plan_id=resolved_plan_id,
+        plan_name=plan_name,
+        duration_days=actual_duration_days,
         start_date=start_date,
         end_date=end_date,
-        amount_due=plan.price,
+        amount_due=default_price if resolved_plan_id is not None else payload.amount_paid,
         created_by=current_user.id,
         event_type=event_type,
-        note=payload.note.strip() or f"Renewal ({plan.name})",
+        note=payload.note.strip() or f"Renewal ({plan_name})",
     )
     db.add(new_membership)
     db.flush()
@@ -581,7 +615,7 @@ def renew_membership(
         method=payload.method,
         paid_on=datetime.now(timezone.utc),
         received_by=current_user.id,
-        note=payload.note.strip() or f"Renewal ({plan.name})",
+        note=payload.note.strip() or f"Renewal ({plan_name})",
     )
     db.add(payment)
 
@@ -593,7 +627,7 @@ def renew_membership(
         new_membership.id,
         {
             "member_id": member.id,
-            "plan_name": plan.name,
+            "plan_name": plan_name,
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
             "amount_paid": payload.amount_paid,

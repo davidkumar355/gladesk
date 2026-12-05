@@ -32,11 +32,19 @@ export function todayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function addDaysISO(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
 export function formatINR(amount: number): string {
   return `₹${Number(amount || 0).toLocaleString('en-IN')}`;
 }
 
-export function formatPhoneDisplay(e164: string): string {
+export function formatPhoneDisplay(e164: string | null | undefined): string {
+  if (!e164) return 'No phone';
   const digits = e164.replace(/\D/g, '');
   if (digits.length === 12 && digits.startsWith('91')) {
     const nat = digits.slice(2);

@@ -102,7 +102,7 @@ def list_history(
         member = m.member
         if q_raw:
             name_hit = q_raw in member.full_name.lower()
-            phone_hit = q_digits and q_digits in member.phone
+            phone_hit = bool(q_digits and member.phone and q_digits in member.phone)
             if not (name_hit or phone_hit):
                 continue
 

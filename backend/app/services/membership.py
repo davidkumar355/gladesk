@@ -128,9 +128,9 @@ def compute_renewal_dates(
     """Compute (start_date, end_date) for a membership creation or renewal.
 
     EXTEND_FROM_EXPIRY:
-      - If renewing before or on expiry (payment_date <= current_end_date),
-        start_date = current_end_date + 1 day so no paid days are lost.
-      - If renewing after expiry (or no prior membership), start_date = payment_date.
+      - Whenever a prior membership exists, start_date = current_end_date + 1 day
+        so periods stay continuous (whether early, on expiry day, or overdue).
+      - If there is no prior membership, start_date = payment_date.
     RESTART_FROM_PAYMENT_DATE:
       - Always start_date = payment_date.
 
@@ -142,11 +142,7 @@ def compute_renewal_dates(
     if renewal_mode not in (RENEWAL_EXTEND, RENEWAL_RESTART):
         raise ValueError(f"Unsupported renewal_mode: {renewal_mode}")
 
-    if (
-        renewal_mode == RENEWAL_EXTEND
-        and current_end_date is not None
-        and payment_date <= current_end_date
-    ):
+    if renewal_mode == RENEWAL_EXTEND and current_end_date is not None:
         start_date = current_end_date + timedelta(days=1)
     else:
         start_date = payment_date

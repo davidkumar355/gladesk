@@ -1,9 +1,12 @@
 """API integration tests for auth, RBAC, members, renewals, reminders, bulk import, and backups."""
 
+from datetime import timedelta
+
 from sqlalchemy import select
 
 from app.auth import login_rate_limiter
 from app.models import AuditLog, Member
+from app.services.membership import today_ist
 from tests.conftest import auth_headers
 
 
@@ -209,3 +212,97 @@ def test_csv_import_preview_commit_and_backup_download(client):
     backup = client.get("/api/backups/download", headers=owner_hdrs)
     assert backup.status_code == 200
     assert backup.content.startswith(b"SQLite format 3")
+
+
+def test_optional_phone_overdue_renewal_custom_plan_and_editable_dates(client):
+    owner_hdrs = auth_headers(client, "owner", "owner123")
+    plans = client.get("/api/plans", headers=owner_hdrs).json()
+    monthly = next(p for p in plans if p["name"] == "Monthly")
+    today = today_ist()
+
+    # 1. Multiple members can be created without a phone number
+    m1_resp = client.post(
+        "/api/members",
+        headers=owner_hdrs,
+        json={
+            "full_name": "No Phone Member One",
+            "plan_id": monthly["id"],
+            "start_date": (today - timedelta(days=41)).isoformat(),
+            "end_date": (today - timedelta(days=12)).isoformat(),
+            "amount_paid": 1000,
+            "method": "CASH",
+        },
+    )
+    assert m1_resp.status_code == 201
+    m1 = m1_resp.json()
+    assert m1["phone"] is None
+    assert m1["current_membership"]["end_date"] == (today - timedelta(days=12)).isoformat()
+
+    m2_resp = client.post(
+        "/api/members",
+        headers=owner_hdrs,
+        json={
+            "full_name": "No Phone Member Two",
+            "phone": "",
+            "plan_id": monthly["id"],
+            "amount_paid": 1000,
+            "method": "UPI",
+        },
+    )
+    assert m2_resp.status_code == 201
+    assert m2_resp.json()["phone"] is None
+
+    # Search, history, daily reminders, and direct WhatsApp guard all handle phone=None cleanly
+    assert len(client.get("/api/members?q=No+Phone", headers=owner_hdrs).json()) == 2
+    assert len(client.get("/api/history?q=No+Phone", headers=owner_hdrs).json()["items"]) == 2
+    assert client.post("/api/reminders/run-daily", headers=owner_hdrs).status_code == 200
+    assert (
+        client.post(
+            "/api/reminders/direct-link",
+            headers=owner_hdrs,
+            json={"member_id": m1["id"]},
+        ).status_code
+        == 400
+    )
+
+    # 2. Overdue renewal preview starts from expiry + 1 day (today - 11 days), not today
+    prev_monthly = client.get(
+        f"/api/members/{m1['id']}/renew-preview?plan_id={monthly['id']}",
+        headers=owner_hdrs,
+    )
+    assert prev_monthly.status_code == 200
+    expected_start = (today - timedelta(days=11)).isoformat()
+    assert prev_monthly.json()["start_date"] == expected_start
+
+    # 3. Custom plan preview + editable start/end dates on renew
+    prev_custom = client.get(
+        f"/api/members/{m1['id']}/renew-preview?custom_months=2&custom_price=1800",
+        headers=owner_hdrs,
+    )
+    assert prev_custom.status_code == 200
+    assert prev_custom.json()["plan_id"] is None
+    assert prev_custom.json()["plan_name"] == "Custom (2 mo)"
+    assert prev_custom.json()["duration_days"] == 60
+    assert prev_custom.json()["start_date"] == expected_start
+
+    custom_start = today.isoformat()
+    custom_end = (today + timedelta(days=44)).isoformat()
+    renew_custom = client.post(
+        f"/api/members/{m1['id']}/renew",
+        headers=owner_hdrs,
+        json={
+            "custom_months": 2,
+            "custom_price": 1800,
+            "start_date": custom_start,
+            "end_date": custom_end,
+            "amount_paid": 1800,
+            "method": "UPI",
+        },
+    )
+    assert renew_custom.status_code == 200
+    cm = renew_custom.json()["current_membership"]
+    assert cm["plan_name"] == "Custom (2 mo)"
+    assert cm["start_date"] == custom_start
+    assert cm["end_date"] == custom_end
+    assert cm["duration_days"] == 45
+

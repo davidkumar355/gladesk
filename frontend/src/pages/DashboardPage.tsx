@@ -87,19 +87,27 @@ export function DashboardPage({ user, onPendingChange }: DashboardPageProps) {
           </button>
           <button
             type="button"
+            disabled={!row.phone}
             onClick={() => handleRemind(row.member_id)}
-            className="col-span-1 inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded bg-surface-input border border-border text-on-surface font-label text-[12px] font-semibold hover:border-primary/50"
+            className="col-span-1 inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded bg-surface-input border border-border text-on-surface font-label text-[12px] font-semibold hover:border-primary/50 disabled:opacity-40"
           >
             <span className="material-symbols-outlined text-[16px] text-primary">chat</span>
             <span>WhatsApp</span>
           </button>
-          <a
-            href={`tel:${row.phone}`}
-            className="col-span-1 inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded bg-surface-input border border-border text-on-surface font-label text-[12px] font-semibold hover:border-primary/50"
-          >
-            <span className="material-symbols-outlined text-[16px] text-muted">call</span>
-            <span>Call</span>
-          </a>
+          {row.phone ? (
+            <a
+              href={`tel:${row.phone}`}
+              className="col-span-1 inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded bg-surface-input border border-border text-on-surface font-label text-[12px] font-semibold hover:border-primary/50"
+            >
+              <span className="material-symbols-outlined text-[16px] text-muted">call</span>
+              <span>Call</span>
+            </a>
+          ) : (
+            <span className="col-span-1 inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded bg-surface-input border border-border text-muted font-label text-[12px] font-semibold opacity-40">
+              <span className="material-symbols-outlined text-[16px]">call</span>
+              <span>Call</span>
+            </span>
+          )}
         </footer>
       </article>
     );

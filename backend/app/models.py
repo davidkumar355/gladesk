@@ -76,7 +76,7 @@ class Member(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_code: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
-    phone: Mapped[str] = mapped_column(String(20), nullable=False, unique=True, index=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True, unique=True, index=True)
     alternate_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     gender: Mapped[str | None] = mapped_column(String(20), nullable=True)
     date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)

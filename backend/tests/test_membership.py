@@ -81,16 +81,16 @@ class TestRenewalDateLogic:
         assert start == date(2026, 12, 5)
         assert end == date(2027, 1, 3)
 
-    def test_late_renewal_starts_on_payment_date(self):
-        # Expired Nov 28, renews on Dec 4 for 30 days -> Dec 4 to Jan 2
+    def test_late_renewal_extends_from_expiry_by_default(self):
+        # Expired Nov 28, renews on Dec 4 for 30 days -> extends continuously Nov 29 to Dec 28
         start, end = compute_renewal_dates(
             current_end_date=date(2026, 11, 28),
             payment_date=date(2026, 12, 4),
             duration_days=30,
             renewal_mode=RENEWAL_EXTEND,
         )
-        assert start == date(2026, 12, 4)
-        assert end == date(2027, 1, 2)
+        assert start == date(2026, 11, 29)
+        assert end == date(2026, 12, 28)
 
     def test_restart_mode_always_starts_on_payment_date(self):
         # Active until Dec 20, RESTART mode -> starts Dec 4

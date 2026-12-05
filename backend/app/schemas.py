@@ -93,7 +93,7 @@ class PlanUpdate(BaseModel):
 class MemberCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=120)
     user_code: int | None = Field(default=None, ge=1, le=9_999_999)
-    phone: str = Field(min_length=10, max_length=25)
+    phone: str | None = Field(default=None, max_length=25)
     alternate_phone: str | None = Field(default=None, max_length=25)
     gender: str | None = Field(default=None, max_length=20)
     date_of_birth: date | None = None
@@ -106,6 +106,7 @@ class MemberCreate(BaseModel):
     custom_price: int | None = Field(default=None, ge=0, le=1_000_000)
 
     start_date: date | None = None
+    end_date: date | None = None
     amount_paid: int = Field(ge=0, le=1_000_000)
     method: PaymentMethod = "UPI"
     payment_note: str = Field(default="", max_length=500)
@@ -114,7 +115,7 @@ class MemberCreate(BaseModel):
 class MemberUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     user_code: int | None = Field(default=None, ge=1, le=9_999_999)
-    phone: str | None = Field(default=None, min_length=10, max_length=25)
+    phone: str | None = Field(default=None, max_length=25)
     alternate_phone: str | None = Field(default=None, max_length=25)
     gender: str | None = Field(default=None, max_length=20)
     date_of_birth: date | None = None
@@ -161,7 +162,7 @@ class MemberSummary(BaseModel):
     id: int
     user_code: int | None
     full_name: str
-    phone: str
+    phone: str | None
     photo_path: str | None
     whatsapp_opt_in: bool
     is_archived: bool
@@ -185,7 +186,7 @@ class MemberDetail(BaseModel):
     id: int
     user_code: int | None
     full_name: str
-    phone: str
+    phone: str | None
     alternate_phone: str | None
     gender: str | None
     date_of_birth: date | None
@@ -206,7 +207,7 @@ class MemberDetail(BaseModel):
 
 class RenewPreviewOut(BaseModel):
     member_id: int
-    plan_id: int
+    plan_id: int | None
     plan_name: str
     duration_days: int
     price: int
@@ -216,7 +217,11 @@ class RenewPreviewOut(BaseModel):
 
 
 class RenewRequest(BaseModel):
-    plan_id: int
+    plan_id: int | None = None
+    custom_months: int | None = Field(default=None, ge=1, le=60)
+    custom_price: int | None = Field(default=None, ge=0, le=1_000_000)
+    start_date: date | None = None
+    end_date: date | None = None
     payment_date: date | None = None
     amount_paid: int = Field(ge=0, le=1_000_000)
     method: PaymentMethod = "UPI"
@@ -230,7 +235,7 @@ class ReminderOut(BaseModel):
     member_id: int
     member_name: str
     member_user_code: int | None
-    member_phone: str
+    member_phone: str | None
     membership_id: int
     plan_name: str
     expiry_date: date
@@ -283,7 +288,7 @@ class DashboardRow(BaseModel):
     member_id: int
     user_code: int | None
     full_name: str
-    phone: str
+    phone: str | None
     plan_name: str
     end_date: date
     days_delta: int
@@ -357,7 +362,7 @@ class HistoryEntryOut(BaseModel):
     id: int
     member_id: int
     member_name: str
-    member_phone: str
+    member_phone: str | None
     member_user_code: int | None
     member_is_archived: bool
     event_type: EventType

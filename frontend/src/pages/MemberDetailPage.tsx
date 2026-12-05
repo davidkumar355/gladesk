@@ -38,7 +38,7 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
       setMember(data);
       setEditName(data.full_name);
       setEditCode(data.user_code ? String(data.user_code) : '');
-      setEditPhone(data.phone);
+      setEditPhone(data.phone ?? '');
       setEditNotes(data.notes);
       setEditOptIn(data.whatsapp_opt_in);
     } catch (err) {
@@ -87,7 +87,7 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
         body: JSON.stringify({
           full_name: editName.trim(),
           user_code: editCode.trim() ? Number(editCode.trim()) : null,
-          phone: editPhone.trim(),
+          phone: editPhone.trim() ? editPhone.trim() : null,
           notes: editNotes.trim(),
           whatsapp_opt_in: editOptIn,
         }),
@@ -229,8 +229,9 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
 
             <button
               type="button"
+              disabled={!member.phone}
               onClick={handleSendWhatsApp}
-              className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-on-surface font-label text-[13px] font-semibold hover:border-primary/50 inline-flex items-center justify-center gap-1.5"
+              className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-on-surface font-label text-[13px] font-semibold hover:border-primary/50 inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
               <span className="material-symbols-outlined text-[16px] text-primary">chat</span>
               <span>Send WhatsApp</span>
@@ -252,13 +253,20 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
               {editing ? 'Cancel Edit' : 'Edit'}
             </button>
 
-            <a
-              href={`tel:${member.phone}`}
-              className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-on-surface font-label text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px] text-muted">call</span>
-              <span>Call</span>
-            </a>
+            {member.phone ? (
+              <a
+                href={`tel:${member.phone}`}
+                className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-on-surface font-label text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[16px] text-muted">call</span>
+                <span>Call</span>
+              </a>
+            ) : (
+              <span className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-muted font-label text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 opacity-40">
+                <span className="material-symbols-outlined text-[16px]">call</span>
+                <span>No Phone</span>
+              </span>
+            )}
 
             {user.role === 'OWNER' && !member.is_archived && (
               <button
@@ -293,10 +301,9 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
               </div>
               <input
                 type="tel"
-                required
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
-                placeholder="+91 9876543210"
+                placeholder="+91 9876543210 (optional)"
                 className="min-h-[44px] px-3 rounded bg-surface-input border border-border text-[14px] tabular-nums"
               />
               <input

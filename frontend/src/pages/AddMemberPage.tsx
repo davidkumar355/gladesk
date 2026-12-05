@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import type { MemberDetail, PaymentMethod, Plan } from '../types';
-import { formatINR, todayISO } from '../utils/format';
+import { addDaysISO, formatINR, todayISO } from '../utils/format';
 
 type PlanPillKey = 'monthly' | 'quarterly' | 'custom';
 
@@ -16,6 +16,8 @@ export function AddMemberPage() {
   const [customMonths, setCustomMonths] = useState('6');
   const [customPrice, setCustomPrice] = useState('5000');
   const [startDate, setStartDate] = useState(todayISO());
+  const [endDate, setEndDate] = useState(() => addDaysISO(todayISO(), 89));
+  const [endDateEdited, setEndDateEdited] = useState(false);
   const [amountPaid, setAmountPaid] = useState('2700');
   const [method, setMethod] = useState<PaymentMethod>('UPI');
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
@@ -51,8 +53,16 @@ export function AddMemberPage() {
   const monthlyPlan = plans.find((p) => p.name.toLowerCase() === 'monthly');
   const quarterlyPlan = plans.find((p) => p.name.toLowerCase() === 'quarterly');
 
+  function getDurationForPill(key: PlanPillKey, monthsStr = customMonths): number {
+    if (key === 'monthly') return monthlyPlan?.duration_days ?? 30;
+    if (key === 'quarterly') return quarterlyPlan?.duration_days ?? 90;
+    return Math.max(1, Number(monthsStr) || 1) * 30;
+  }
+
   function selectPill(key: PlanPillKey) {
     setPlanPill(key);
+    setEndDateEdited(false);
+    setEndDate(addDaysISO(startDate || todayISO(), getDurationForPill(key) - 1));
     if (key === 'monthly' && monthlyPlan) {
       setAmountPaid(String(monthlyPlan.price));
     } else if (key === 'quarterly' && quarterlyPlan) {
@@ -76,8 +86,9 @@ export function AddMemberPage() {
       const body: Record<string, unknown> = {
         full_name: fullName.trim(),
         user_code: parsedCode,
-        phone: phone.trim(),
+        phone: phone.trim() ? phone.trim() : null,
         start_date: startDate || todayISO(),
+        end_date: endDate || null,
         amount_paid: numericAmount,
         method,
         whatsapp_opt_in: whatsappOptIn,
@@ -185,13 +196,13 @@ export function AddMemberPage() {
           </div>
         </div>
 
-        {/* Phone Number with fixed +91 prefix chip */}
+        {/* Phone Number (Optional) with fixed +91 prefix chip */}
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="member-phone"
             className="font-label text-[11px] font-bold text-muted uppercase tracking-wider"
           >
-            Phone Number
+            Phone Number <span className="font-normal text-muted/80">(Optional)</span>
           </label>
           <div className="flex items-stretch min-h-[48px] rounded bg-surface-card border border-border focus-within:border-primary focus-within:ring-1 focus-within:ring-primary overflow-hidden">
             <span className="inline-flex items-center px-3.5 bg-surface-input border-r border-border font-label text-[14px] font-bold text-muted tabular-nums shrink-0">
@@ -201,10 +212,9 @@ export function AddMemberPage() {
               id="member-phone"
               type="tel"
               inputMode="numeric"
-              required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="98765 43210"
+              placeholder="98765 43210 (leave blank to skip)"
               className="w-full min-h-[48px] px-3.5 bg-transparent border-0 text-[14px] text-on-surface-card placeholder:text-muted tabular-nums focus:ring-0 focus:outline-none"
             />
           </div>
@@ -297,7 +307,13 @@ export function AddMemberPage() {
                   min={1}
                   max={60}
                   value={customMonths}
-                  onChange={(e) => setCustomMonths(e.target.value)}
+                  onChange={(e) => {
+                    const nextMo = e.target.value;
+                    setCustomMonths(nextMo);
+                    if (!endDateEdited) {
+                      setEndDate(addDaysISO(startDate || todayISO(), getDurationForPill('custom', nextMo) - 1));
+                    }
+                  }}
                   className="w-full min-h-[44px] px-3 rounded bg-surface-input border border-border text-[14px] text-on-surface-input tabular-nums focus:border-primary focus:outline-none"
                 />
               </div>
@@ -324,7 +340,7 @@ export function AddMemberPage() {
           )}
         </div>
 
-        {/* Start Date & Amount Paid side-by-side */}
+        {/* Start Date & End Date side-by-side */}
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col gap-1.5">
             <label
@@ -337,27 +353,67 @@ export function AddMemberPage() {
               id="start-date"
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setStartDate(nextStart);
+                if (nextStart && !endDateEdited) {
+                  setEndDate(addDaysISO(nextStart, getDurationForPill(planPill) - 1));
+                }
+              }}
               className="w-full min-h-[48px] px-3 rounded bg-surface-card border border-border text-[14px] text-on-surface-card tabular-nums focus:border-primary focus:outline-none"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="amount-paid"
-              className="font-label text-[11px] font-bold text-muted uppercase tracking-wider"
-            >
-              Amount Paid (₹)
-            </label>
+            <div className="flex items-center justify-between gap-1">
+              <label
+                htmlFor="end-date"
+                className="font-label text-[11px] font-bold text-muted uppercase tracking-wider"
+              >
+                End Date
+              </label>
+              {endDateEdited && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEndDateEdited(false);
+                    setEndDate(addDaysISO(startDate || todayISO(), getDurationForPill(planPill) - 1));
+                  }}
+                  className="font-label text-[10px] font-bold text-primary underline"
+                >
+                  Auto
+                </button>
+              )}
+            </div>
             <input
-              id="amount-paid"
-              type="text"
-              inputMode="numeric"
-              value={amountPaid}
-              onChange={(e) => setAmountPaid(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded bg-surface-card border border-border font-headline text-[15px] font-bold text-on-surface-card tabular-nums focus:border-primary focus:outline-none"
+              id="end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setEndDateEdited(true);
+              }}
+              className="w-full min-h-[48px] px-3 rounded bg-surface-card border border-border text-[14px] text-on-surface-card tabular-nums focus:border-primary focus:outline-none"
             />
           </div>
+        </div>
+
+        {/* Amount Paid */}
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="amount-paid"
+            className="font-label text-[11px] font-bold text-muted uppercase tracking-wider"
+          >
+            Amount Paid (₹)
+          </label>
+          <input
+            id="amount-paid"
+            type="text"
+            inputMode="numeric"
+            value={amountPaid}
+            onChange={(e) => setAmountPaid(e.target.value)}
+            className="w-full min-h-[48px] px-3.5 rounded bg-surface-card border border-border font-headline text-[15px] font-bold text-on-surface-card tabular-nums focus:border-primary focus:outline-none"
+          />
         </div>
 
         {/* Payment Method Chips */}
