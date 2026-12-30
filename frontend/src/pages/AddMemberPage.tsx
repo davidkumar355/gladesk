@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import type { MemberDetail, PaymentMethod, Plan } from '../types';
 import { addDaysISO, formatINR, todayISO } from '../utils/format';
@@ -8,9 +8,14 @@ type PlanPillKey = 'monthly' | 'quarterly' | 'custom';
 
 export function AddMemberPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialUserCode = searchParams.get('user_code') || '';
+  const initialName = searchParams.get('name') || '';
+
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [fullName, setFullName] = useState('');
-  const [userCode, setUserCode] = useState('');
+  const [fullName, setFullName] = useState(initialName);
+  const [userCode, setUserCode] = useState(initialUserCode);
+  const [queueBiometricEnroll, setQueueBiometricEnroll] = useState(false);
   const [phone, setPhone] = useState('');
   const [planPill, setPlanPill] = useState<PlanPillKey>('quarterly');
   const [customMonths, setCustomMonths] = useState('6');
@@ -41,7 +46,9 @@ export function AddMemberPage() {
     ])
       .then(([planList, codeRes]) => {
         setPlans(planList);
-        setUserCode(String(codeRes.next_user_code));
+        if (!initialUserCode) {
+          setUserCode(String(codeRes.next_user_code));
+        }
         const qPlan = planList.find((p) => p.name.toLowerCase() === 'quarterly') ?? planList[0];
         if (qPlan) {
           setAmountPaid(String(qPlan.price));
@@ -117,6 +124,13 @@ export function AddMemberPage() {
           method: 'POST',
           body: fd,
         });
+      }
+
+      if (queueBiometricEnroll) {
+        await apiFetch(`/api/biometric/members/${created.id}/enroll`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        }).catch(() => {});
       }
 
       navigate(`/members/${created.id}`);
@@ -466,6 +480,19 @@ export function AddMemberPage() {
             />
           </button>
         </div>
+
+        {/* Biometric RS9n Enroll Trigger */}
+        <label className="bg-surface-card border border-border rounded-lg p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+          <span className="text-[13px] text-on-surface-card">
+            Trigger RS9n fingerprint enrollment prompt right after saving
+          </span>
+          <input
+            type="checkbox"
+            checked={queueBiometricEnroll}
+            onChange={(e) => setQueueBiometricEnroll(e.target.checked)}
+            className="h-5 w-5 rounded border-border bg-surface-input text-primary"
+          />
+        </label>
 
         {/* Collapsible Optional Details */}
         <div className="flex flex-col gap-3">

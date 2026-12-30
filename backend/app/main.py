@@ -13,7 +13,9 @@ from app.routers import (
     account,
     auth,
     backups,
+    biometric,
     history,
+    iclock,
     import_members,
     members,
     payments,
@@ -68,6 +70,8 @@ def create_app() -> FastAPI:
     app.include_router(settings.router)
     app.include_router(import_members.router)
     app.include_router(backups.router)
+    app.include_router(biometric.router)
+    app.include_router(iclock.router)
     app.include_router(webhooks.router)
 
     @app.get("/api/health")
@@ -82,7 +86,7 @@ def create_app() -> FastAPI:
 
         @app.get("/{full_path:path}")
         def serve_spa(full_path: str):
-            if full_path.startswith(("api/", "webhooks/", "uploads/")):
+            if full_path.startswith(("api/", "webhooks/", "uploads/", "iclock/")):
                 raise HTTPException(status_code=404, detail="Not Found")
             target = (dist_dir / full_path).resolve()
             if full_path and target.is_file() and str(target).startswith(str(dist_dir.resolve())):

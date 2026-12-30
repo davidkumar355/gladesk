@@ -34,6 +34,9 @@ class AppConfig(BaseSettings):
     whatsapp_graph_version: str = "v21.0"
     whatsapp_template_lang: str = "en"
 
+    # Shared secret injected by the plain-HTTP VPS relay for Realtime RS9n /iclock/*
+    biometric_relay_secret: str = ""
+
 
 REQUIRED_WHATSAPP_ENV_VARS: tuple[tuple[str, str], ...] = (
     ("WHATSAPP_ACCESS_TOKEN", "whatsapp_access_token"),

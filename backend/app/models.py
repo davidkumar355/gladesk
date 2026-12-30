@@ -240,3 +240,120 @@ class AuditLog(Base):
     entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class BiometricDevice(Base):
+    """Configured Realtime RS9n biometric terminal and UI-editable ADMS settings."""
+
+    __tablename__ = "biometric_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, default="Main Gate RS9n")
+    serial_number: Mapped[str] = mapped_column(String(80), nullable=False, unique=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    firmware_info: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    highest_device_pin: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # UI-controllable behavior & protocol flags
+    auto_sync_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    block_expired_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    honor_grace_period: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    adms_date_format: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ISO_DATETIME"
+    )  # ISO_DATETIME | COMPACT_DATE
+    adms_block_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="BOTH"
+    )  # BOTH | DISABLE_FLAG | DATE_EXPIRY
+    sync_interval_sec: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    default_finger_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enroll_retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class BiometricIdentity(Base):
+    """Mapping between a GlaDesk member (or unlinked RS9n user) and an RS9n PIN."""
+
+    __tablename__ = "biometric_identities"
+    __table_args__ = (
+        UniqueConstraint("device_id", "device_pin", name="uq_biometric_device_pin"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("biometric_devices.id"), nullable=False, index=True)
+    member_id: Mapped[int | None] = mapped_column(ForeignKey("members.id"), nullable=True, index=True)
+    device_pin: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    device_name: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    privilege: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # 0=Member, >0=Admin (never overwrite)
+    has_fingerprint: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    finger_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    template_backup: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    access_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="PENDING_SYNC"
+    )  # UNLINKED | PENDING_SYNC | ACTIVE | BLOCKED | SYNC_ERROR
+    valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    device: Mapped["BiometricDevice"] = relationship()
+    member: Mapped["Member | None"] = relationship()
+
+
+class BiometricCommand(Base):
+    """Outbound ADMS command queue delivered via /iclock/getrequest."""
+
+    __tablename__ = "biometric_commands"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("biometric_devices.id"), nullable=False, index=True)
+    member_id: Mapped[int | None] = mapped_column(ForeignKey("members.id"), nullable=True, index=True)
+    command_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="PENDING", index=True
+    )  # PENDING | SENT | ACK | FAILED | CANCELLED
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AttendanceLog(Base):
+    """Check-in punch records pushed by the RS9n terminal."""
+
+    __tablename__ = "attendance_logs"
+    __table_args__ = (
+        UniqueConstraint("device_id", "device_pin", "checked_in_at", name="uq_attendance_device_pin_ts"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("biometric_devices.id"), nullable=False, index=True)
+    member_id: Mapped[int | None] = mapped_column(ForeignKey("members.id"), nullable=True, index=True)
+    device_pin: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    verify_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="FP")  # FP | CARD | PIN | OTHER
+    verify_status: Mapped[str] = mapped_column(String(16), nullable=False, default="ALLOWED")  # ALLOWED | DENIED
+    raw_line: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    member: Mapped["Member | None"] = relationship()
+
+
+class BiometricRawLog(Base):
+    """Rolling diagnostic log of raw /iclock/* requests for UI inspection."""
+
+    __tablename__ = "biometric_raw_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_sn: Mapped[str] = mapped_column(String(80), nullable=False, default="", index=True)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    path: Mapped[str] = mapped_column(String(120), nullable=False)
+    query_string: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    body_preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    response_preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)

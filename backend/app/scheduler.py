@@ -7,6 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.config import get_config
 from app.database import SessionLocal
 from app.services.backup import create_sqlite_backup
+from app.services.biometric import run_daily_biometric_expiry_sweep
 from app.services.membership import IST
 from app.services.reminders import generate_daily_reminders
 
@@ -39,6 +40,18 @@ def run_nightly_backup_job() -> None:
         logger.exception("Nightly SQLite backup failed")
 
 
+def run_biometric_expiry_sweep_job() -> None:
+    """Queue RS9n blocks for members expired past grace period."""
+    db = SessionLocal()
+    try:
+        summary = run_daily_biometric_expiry_sweep(db)
+        logger.info("Daily biometric expiry sweep finished: %s", summary)
+    except Exception:
+        logger.exception("Daily biometric expiry sweep failed")
+    finally:
+        db.close()
+
+
 def start_scheduler() -> None:
     """Start APScheduler with 07:00 IST reminder job and 02:00 IST backup job."""
     global _scheduler
@@ -56,6 +69,12 @@ def start_scheduler() -> None:
         run_nightly_backup_job,
         trigger=CronTrigger(hour=2, minute=0, timezone=IST),
         id="nightly_sqlite_backup",
+        replace_existing=True,
+    )
+    sched.add_job(
+        run_biometric_expiry_sweep_job,
+        trigger=CronTrigger(hour=0, minute=5, timezone=IST),
+        id="daily_biometric_expiry_sweep",
         replace_existing=True,
     )
     sched.start()

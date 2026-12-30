@@ -567,5 +567,129 @@ class ImportCommitRequest(BaseModel):
     rows: list[ImportCommitRow]
 
 
+# --- Biometric (Realtime RS9n) ---
+
+AdmsDateFormat = Literal["ISO_DATETIME", "COMPACT_DATE"]
+AdmsBlockMode = Literal["BOTH", "DISABLE_FLAG", "DATE_EXPIRY"]
+
+
+class BiometricDeviceOut(BaseModel):
+    id: int
+    name: str
+    serial_number: str
+    is_active: bool
+    is_online: bool
+    last_seen_at: datetime | None
+    firmware_info: str | None
+    highest_device_pin: int
+    auto_sync_enabled: bool
+    block_expired_enabled: bool
+    honor_grace_period: bool
+    adms_date_format: AdmsDateFormat
+    adms_block_mode: AdmsBlockMode
+    sync_interval_sec: int
+    default_finger_id: int
+    enroll_retry_count: int
+    relay_secret_configured: bool
+
+
+class BiometricDeviceUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    serial_number: str = Field(min_length=1, max_length=80)
+    is_active: bool = True
+    auto_sync_enabled: bool = True
+    block_expired_enabled: bool = True
+    honor_grace_period: bool = True
+    adms_date_format: AdmsDateFormat = "ISO_DATETIME"
+    adms_block_mode: AdmsBlockMode = "BOTH"
+    sync_interval_sec: int = Field(default=10, ge=2, le=300)
+    default_finger_id: int = Field(default=0, ge=0, le=9)
+    enroll_retry_count: int = Field(default=3, ge=1, le=5)
+
+
+class BiometricIdentityOut(BaseModel):
+    id: int
+    device_id: int
+    member_id: int | None
+    member_name: str | None = None
+    device_pin: int
+    device_name: str
+    privilege: int
+    has_fingerprint: bool
+    finger_count: int
+    access_status: str
+    valid_from: date | None
+    valid_until: date | None
+    last_synced_at: datetime | None
+    sync_error: str | None
+    updated_at: datetime
+
+
+class BiometricCommandOut(BaseModel):
+    id: int
+    device_id: int
+    member_id: int | None
+    member_name: str | None = None
+    command_type: str
+    payload_text: str
+    status: str
+    attempts: int
+    created_at: datetime
+    sent_at: datetime | None
+    acked_at: datetime | None
+    result_code: str | None
+    error_message: str | None
+
+
+class AttendanceLogOut(BaseModel):
+    id: int
+    device_id: int
+    member_id: int | None
+    member_name: str | None = None
+    member_user_code: int | None = None
+    device_pin: int
+    checked_in_at: datetime
+    verify_mode: str
+    verify_status: str
+
+
+class BiometricRawLogOut(BaseModel):
+    id: int
+    device_sn: str
+    method: str
+    path: str
+    query_string: str
+    body_preview: str
+    response_preview: str
+    created_at: datetime
+
+
+class BiometricStatusOut(BaseModel):
+    device_configured: bool
+    device_online: bool
+    device_name: str | None = None
+    serial_number: str | None = None
+    last_seen_at: datetime | None = None
+    pending_commands: int = 0
+    failed_commands: int = 0
+    unlinked_users: int = 0
+    today_checkins: int = 0
+
+
+class BiometricMemberSummaryOut(BaseModel):
+    device_configured: bool
+    device_online: bool
+    identity: BiometricIdentityOut | None = None
+    recent_checkins: list[AttendanceLogOut] = []
+
+
+class BiometricEnrollRequest(BaseModel):
+    finger_id: int | None = Field(default=None, ge=0, le=9)
+
+
+class LinkBiometricUserRequest(BaseModel):
+    member_id: int
+
+
 class ImportCommitOut(BaseModel):
     imported_count: int

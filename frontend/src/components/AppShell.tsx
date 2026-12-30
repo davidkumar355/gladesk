@@ -113,6 +113,19 @@ export function AppShell({
           </Link>
 
           <Link
+            to="/biometric"
+            aria-label="Gate & Check-ins"
+            title="RS9n Gate & Check-ins"
+            className={`inline-flex items-center justify-center w-11 h-11 rounded border transition-colors ${
+              location.pathname.startsWith('/biometric')
+                ? 'bg-primary-muted border-primary text-primary'
+                : 'bg-surface-card border-border text-muted hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[20px]">fingerprint</span>
+          </Link>
+
+          <Link
             to="/import"
             aria-label="Bulk Import"
             title="Bulk Import (Diary / CSV)"

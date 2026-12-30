@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import { RenewSheet, type RenewTarget } from '../components/RenewSheet';
 import { StatusBadge } from '../components/StatusBadge';
-import type { MemberDetail, User } from '../types';
+import type { BiometricMemberSummary, MemberDetail, User } from '../types';
 import {
   formatDateIST,
   formatDateTimeIST,
@@ -20,6 +20,9 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [member, setMember] = useState<MemberDetail | null>(null);
+  const [biometric, setBiometric] = useState<BiometricMemberSummary | null>(null);
+  const [bioMsg, setBioMsg] = useState<string | null>(null);
+  const [bioBusy, setBioBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [renewTarget, setRenewTarget] = useState<RenewTarget | null>(null);
@@ -34,8 +37,12 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
   const loadMember = useCallback(async () => {
     if (!id) return;
     try {
-      const data = await apiFetch<MemberDetail>(`/api/members/${id}`);
+      const [data, bio] = await Promise.all([
+        apiFetch<MemberDetail>(`/api/members/${id}`),
+        apiFetch<BiometricMemberSummary>(`/api/biometric/members/${id}`).catch(() => null),
+      ]);
       setMember(data);
+      setBiometric(bio);
       setEditName(data.full_name);
       setEditCode(data.user_code ? String(data.user_code) : '');
       setEditPhone(data.phone ?? '');
@@ -51,6 +58,29 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
   useEffect(() => {
     loadMember();
   }, [loadMember]);
+
+  async function handleBiometricAction(action: 'enroll' | 'sync') {
+    if (!member) return;
+    setBioBusy(true);
+    setBioMsg(null);
+    setError(null);
+    try {
+      await apiFetch(`/api/biometric/members/${member.id}/${action}`, {
+        method: 'POST',
+        body: action === 'enroll' ? JSON.stringify({}) : undefined,
+      });
+      setBioMsg(
+        action === 'enroll'
+          ? `Fingerprint enrollment queued for User #${member.user_code ?? 'auto'}. Ask the member to scan their finger 3 times on the RS9n (or use Menu → User → Enroll → ID #${member.user_code ?? ''}).`
+          : 'Biometric validity sync queued for RS9n.'
+      );
+      await loadMember();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Biometric action failed');
+    } finally {
+      setBioBusy(false);
+    }
+  }
 
   async function handleFreezeToggle() {
     if (!member?.current_membership) return;
@@ -331,6 +361,90 @@ export function MemberDetailPage({ user }: MemberDetailPageProps) {
             </form>
           )}
         </section>
+
+        {/* Biometric Gate Access (Realtime RS9n) */}
+        {biometric?.device_configured && (
+          <section className="bg-surface-card border border-border rounded-lg p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h2 className="font-headline text-[17px] font-bold text-on-surface">
+                  Biometric Gate Access (RS9n)
+                </h2>
+                <p className="text-[12px] text-muted tabular-nums">
+                  {biometric.identity
+                    ? `Device ID #${biometric.identity.device_pin} · Fingerprints: ${biometric.identity.finger_count}`
+                    : `Assigned ID #${member.user_code ?? 'Pending'} · Not yet synced`}
+                  {biometric.identity?.valid_until
+                    ? ` · Valid till ${formatDateIST(biometric.identity.valid_until)}`
+                    : ''}
+                </p>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full font-label text-[11px] font-bold uppercase ${
+                  biometric.identity?.access_status === 'ACTIVE'
+                    ? 'bg-primary-muted text-primary'
+                    : biometric.identity?.access_status === 'BLOCKED' || biometric.identity?.access_status === 'SYNC_ERROR'
+                    ? 'bg-error-surface text-on-error-surface'
+                    : 'bg-surface-input border border-border text-muted'
+                }`}
+              >
+                {biometric.identity?.access_status ?? 'NOT SYNCED'}
+              </span>
+            </div>
+
+            {bioMsg && (
+              <div className="px-3 py-2 rounded bg-primary-muted border border-primary/40 text-[12px] text-primary">
+                {bioMsg}
+              </div>
+            )}
+            {biometric.identity?.sync_error && (
+              <p className="text-[12px] text-on-error-surface">{biometric.identity.sync_error}</p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={bioBusy || member.is_archived}
+                onClick={() => handleBiometricAction('enroll')}
+                className="min-h-[42px] px-3.5 rounded bg-primary text-on-primary font-label text-[12px] font-bold hover:brightness-110 disabled:opacity-40"
+              >
+                Enroll / Update Fingerprint
+              </button>
+              <button
+                type="button"
+                disabled={bioBusy}
+                onClick={() => handleBiometricAction('sync')}
+                className="min-h-[42px] px-3.5 rounded bg-surface-input border border-border font-label text-[12px] font-semibold text-on-surface hover:border-primary/50 disabled:opacity-40"
+              >
+                Sync Access Dates Now
+              </button>
+            </div>
+
+            {biometric.recent_checkins.length > 0 && (
+              <div className="pt-2 border-t border-border flex flex-col gap-1.5">
+                <p className="font-label text-[11px] font-bold text-muted uppercase">
+                  Recent Gate Check-ins ({biometric.recent_checkins.length})
+                </p>
+                <div className="divide-y divide-border/60">
+                  {biometric.recent_checkins.slice(0, 5).map((c) => (
+                    <div key={c.id} className="py-1.5 flex items-center justify-between text-[12px]">
+                      <span className="text-on-surface tabular-nums">
+                        {formatDateTimeIST(c.checked_in_at)} · {c.verify_mode}
+                      </span>
+                      <span
+                        className={`font-label text-[11px] font-bold ${
+                          c.verify_status === 'ALLOWED' ? 'text-primary' : 'text-on-error-surface'
+                        }`}
+                      >
+                        {c.verify_status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Membership History */}
         <section className="flex flex-col gap-2.5">

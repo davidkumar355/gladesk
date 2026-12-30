@@ -4,7 +4,7 @@ import { apiFetch } from '../api/client';
 import { QuickSearchOverlay } from '../components/QuickSearchOverlay';
 import { RenewSheet, type RenewTarget } from '../components/RenewSheet';
 import { StatusBadge } from '../components/StatusBadge';
-import type { DashboardData, DashboardRow, MemberSummary, User } from '../types';
+import type { BiometricStatus, DashboardData, DashboardRow, MemberSummary, User } from '../types';
 import { formatDateIST, formatDaysDelta, formatINR, formatPhoneDisplay } from '../utils/format';
 
 interface DashboardPageProps {
@@ -16,6 +16,7 @@ type BucketTab = '2days' | '5days' | 'expired';
 
 export function DashboardPage({ user, onPendingChange }: DashboardPageProps) {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [bioStatus, setBioStatus] = useState<BiometricStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<BucketTab>('2days');
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -24,8 +25,12 @@ export function DashboardPage({ user, onPendingChange }: DashboardPageProps) {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const res = await apiFetch<DashboardData>('/api/dashboard');
+      const [res, bio] = await Promise.all([
+        apiFetch<DashboardData>('/api/dashboard'),
+        apiFetch<BiometricStatus>('/api/biometric/status').catch(() => null),
+      ]);
       setData(res);
+      setBioStatus(bio);
       onPendingChange?.(res.pending_reminders_count);
     } finally {
       setLoading(false);
@@ -225,6 +230,30 @@ export function DashboardPage({ user, onPendingChange }: DashboardPageProps) {
               </span>
             </Link>
           </div>
+
+          {bioStatus?.device_configured && (
+            <Link
+              to="/biometric"
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-surface-card border border-border hover:border-primary/40"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    bioStatus.device_online ? 'bg-primary' : 'bg-muted'
+                  }`}
+                />
+                <span className="text-[12px] font-semibold text-on-surface">
+                  RS9n Gate: {bioStatus.device_online ? 'Online' : 'Offline'} · Today Check-ins:{' '}
+                  <strong className="tabular-nums">{bioStatus.today_checkins}</strong>
+                </span>
+              </div>
+              {bioStatus.unlinked_users > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-warning-surface text-warning font-label text-[10px] font-bold">
+                  {bioStatus.unlinked_users} Unlinked
+                </span>
+              )}
+            </Link>
+          )}
         </section>
 
         {/* Action Required Lists */}

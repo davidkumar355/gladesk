@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { clearAuthSession, getStoredToken, getStoredUser } from './api/client';
 import { AppShell } from './components/AppShell';
 import { AddMemberPage } from './pages/AddMemberPage';
+import { BiometricPage } from './pages/BiometricPage';
 import { BulkImportPage } from './pages/BulkImportPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HistoryDetailPage } from './pages/HistoryDetailPage';
@@ -155,6 +156,14 @@ export function App() {
             ) : (
               <Navigate to="/" replace />
             )
+          }
+        />
+        <Route
+          path="/biometric"
+          element={
+            <AppShell user={user} pendingReminders={pendingReminders} onLogout={handleLogout}>
+              <BiometricPage user={user} />
+            </AppShell>
           }
         />
         <Route

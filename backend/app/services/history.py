@@ -27,6 +27,7 @@ from app.services.membership import (
     get_reminder_window_days,
     today_ist,
 )
+from app.services.biometric import sync_member_after_change
 from app.services.reminders import get_or_create_settings
 
 
@@ -572,6 +573,7 @@ def apply_history_edit(
         db.rollback()
         raise
 
+    sync_member_after_change(db, membership.member_id, current_user.id, "EDIT_HISTORY_ENTRY")
     return get_history_entry_detail(db, membership.id, current_user)
 
 
@@ -631,4 +633,5 @@ def void_history_entry(
         db.rollback()
         raise
 
+    sync_member_after_change(db, membership.member_id, owner.id, "VOID_HISTORY_ENTRY")
     return get_history_entry_detail(db, membership.id, owner)

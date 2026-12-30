@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiFetch, ApiError, downloadAuthorizedFile } from '../api/client';
+import { BiometricDeviceSettingsPanel } from '../components/BiometricDeviceSettingsPanel';
 import type { MessagingChannel, Plan, RenewalMode, SettingsData, User } from '../types';
 import { formatDateTimeIST, formatINR } from '../utils/format';
 
@@ -630,6 +631,8 @@ export function SettingsPage({ currentUser }: SettingsPageProps) {
           </button>
         </form>
       </section>
+
+      <BiometricDeviceSettingsPanel />
     </main>
   );
 }

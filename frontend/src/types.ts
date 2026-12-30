@@ -338,3 +338,102 @@ export interface ImportPreviewResponse {
   invalid_count: number;
   rows: ImportPreviewRow[];
 }
+
+export type AdmsDateFormat = 'ISO_DATETIME' | 'COMPACT_DATE';
+export type AdmsBlockMode = 'BOTH' | 'DISABLE_FLAG' | 'DATE_EXPIRY';
+
+export interface BiometricDevice {
+  id: number;
+  name: string;
+  serial_number: string;
+  is_active: boolean;
+  is_online: boolean;
+  last_seen_at: string | null;
+  firmware_info: string | null;
+  highest_device_pin: number;
+  auto_sync_enabled: boolean;
+  block_expired_enabled: boolean;
+  honor_grace_period: boolean;
+  adms_date_format: AdmsDateFormat;
+  adms_block_mode: AdmsBlockMode;
+  sync_interval_sec: number;
+  default_finger_id: number;
+  enroll_retry_count: number;
+  relay_secret_configured: boolean;
+}
+
+export interface BiometricIdentity {
+  id: number;
+  device_id: number;
+  member_id: number | null;
+  member_name: string | null;
+  device_pin: number;
+  device_name: string;
+  privilege: number;
+  has_fingerprint: boolean;
+  finger_count: number;
+  access_status: string;
+  valid_from: string | null;
+  valid_until: string | null;
+  last_synced_at: string | null;
+  sync_error: string | null;
+  updated_at: string;
+}
+
+export interface BiometricCommand {
+  id: number;
+  device_id: number;
+  member_id: number | null;
+  member_name: string | null;
+  command_type: string;
+  payload_text: string;
+  status: string;
+  attempts: number;
+  created_at: string;
+  sent_at: string | null;
+  acked_at: string | null;
+  result_code: string | null;
+  error_message: string | null;
+}
+
+export interface AttendanceLog {
+  id: number;
+  device_id: number;
+  member_id: number | null;
+  member_name: string | null;
+  member_user_code: number | null;
+  device_pin: number;
+  checked_in_at: string;
+  verify_mode: string;
+  verify_status: string;
+}
+
+export interface BiometricRawLog {
+  id: number;
+  device_sn: string;
+  method: string;
+  path: string;
+  query_string: string;
+  body_preview: string;
+  response_preview: string;
+  created_at: string;
+}
+
+export interface BiometricStatus {
+  device_configured: boolean;
+  device_online: boolean;
+  device_name: string | null;
+  serial_number: string | null;
+  last_seen_at: string | null;
+  pending_commands: number;
+  failed_commands: number;
+  unlinked_users: number;
+  today_checkins: number;
+}
+
+export interface BiometricMemberSummary {
+  device_configured: boolean;
+  device_online: boolean;
+  identity: BiometricIdentity | null;
+  recent_checkins: AttendanceLog[];
+}

@@ -26,6 +26,7 @@ from app.schemas import (
     RenewPreviewOut,
     RenewRequest,
 )
+from app.services.biometric import get_next_shared_user_code, sync_member_after_change
 from app.services.history import (
     _ensure_utc,
     can_view_history_entry,
@@ -90,9 +91,8 @@ def get_next_user_code(
     _: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Suggest the next available numeric user_code for New Member form."""
-    max_code = db.scalar(select(func.max(Member.user_code)))
-    return {"next_user_code": (max_code or 100) + 1}
+    """Suggest the next available sequential #User ID across GlaDesk and RS9n."""
+    return {"next_user_code": get_next_shared_user_code(db)}
 
 
 @router.get("", response_model=list[MemberSummary])
@@ -275,6 +275,7 @@ def create_member(
         },
     )
     db.commit()
+    sync_member_after_change(db, member.id, current_user.id, "CREATE_MEMBER")
     return get_member_detail(member.id, current_user, db)
 
 
@@ -436,6 +437,8 @@ def update_member(
 
     record_audit(db, current_user.id, "UPDATE_MEMBER", "member", member.id, changes)
     db.commit()
+    if "full_name" in changes or "user_code" in changes:
+        sync_member_after_change(db, member.id, current_user.id, "UPDATE_MEMBER")
     return get_member_detail(member.id, current_user, db)
 
 
@@ -450,6 +453,7 @@ def archive_member(
     member.is_archived = True
     record_audit(db, owner.id, "ARCHIVE_MEMBER", "member", member.id, {"full_name": member.full_name})
     db.commit()
+    sync_member_after_change(db, member.id, owner.id, "ARCHIVE_MEMBER")
     return get_member_detail(member.id, owner, db)
 
 
@@ -497,6 +501,7 @@ def freeze_membership(
     latest.status_override = STATUS_FROZEN
     record_audit(db, current_user.id, "FREEZE_MEMBERSHIP", "membership", latest.id, {"member_id": member.id})
     db.commit()
+    sync_member_after_change(db, member.id, current_user.id, "FREEZE_MEMBERSHIP")
     return get_member_detail(member.id, current_user, db)
 
 
@@ -514,6 +519,7 @@ def unfreeze_membership(
     latest.status_override = None
     record_audit(db, current_user.id, "UNFREEZE_MEMBERSHIP", "membership", latest.id, {"member_id": member.id})
     db.commit()
+    sync_member_after_change(db, member.id, current_user.id, "UNFREEZE_MEMBERSHIP")
     return get_member_detail(member.id, current_user, db)
 
 
@@ -635,4 +641,5 @@ def renew_membership(
         },
     )
     db.commit()
+    sync_member_after_change(db, member.id, current_user.id, "RENEW_MEMBERSHIP")
     return get_member_detail(member.id, current_user, db)

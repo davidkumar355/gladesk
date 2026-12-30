@@ -144,3 +144,14 @@ cd backend
 cd ..\frontend
 npm.cmd run build
 ```
+
+## Realtime RS9n Biometric Gate Integration
+
+GlaDesk integrates with the **Realtime RS9n** over ADMS HTTP Push (`/iclock/cdata`, `/iclock/getrequest`, `/iclock/devicecmd`) via a plain-HTTP Nginx relay (since Render forces HTTPS/TLS and the RS9n only speaks plain HTTP `:80`).
+
+1. **Back up your database**, then run migrations (`alembic upgrade head` applies `0005_biometric_rs9n`).
+2. Set `BIOMETRIC_RELAY_SECRET` in Render's Environment Variables to a random secret string.
+3. On a free-tier Static-IP VPS (AWS EC2 / Oracle Cloud), configure Nginx on port `80` to forward `/iclock/` over HTTPS to your Render app with `X-Relay-Secret` (an exact copy-paste snippet is generated inside **Settings → Realtime RS9n Biometric Device**).
+4. On the RS9n (**Menu → Comm. → Cloud Server**), set Server IP to your VPS Static IP and Port to `80`.
+5. Configure your RS9n Serial Number (`SN`), date format, grace-period blocking, and auto-sync options directly in **Settings → Realtime RS9n Biometric Device**.
+
